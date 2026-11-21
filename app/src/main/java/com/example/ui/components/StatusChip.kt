@@ -1,16 +1,16 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.AppStrings
@@ -25,35 +25,27 @@ fun PaymentStatusChip(
     strings: AppStrings,
     modifier: Modifier = Modifier
 ) {
-    val (label, bgColor, textColor) = when (status) {
-        PaymentStatus.PAID_IN_FULL -> Triple(
-            strings.statusLunas,
-            StatusGreen.copy(alpha = 0.15f),
-            StatusGreen
-        )
-        PaymentStatus.PARTIALLY_PAID -> Triple(
-            strings.statusDibayarSebagian,
-            StatusAmber.copy(alpha = 0.15f),
-            StatusAmber
-        )
-        PaymentStatus.UNPAID -> Triple(
-            strings.statusBelumLunas,
-            StatusRed.copy(alpha = 0.15f),
-            StatusRed
-        )
+    val (label, accentColor) = when (status) {
+        PaymentStatus.PAID_IN_FULL -> strings.statusLunas to StatusGreen
+        PaymentStatus.PARTIALLY_PAID -> strings.statusDibayarSebagian to StatusAmber
+        PaymentStatus.UNPAID -> strings.statusBelumLunas to StatusRed
     }
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(bgColor)
+            .clip(RoundedCornerShape(50))
+            .background(accentColor.copy(alpha = 0.13f))
+            .border(1.dp, accentColor.copy(alpha = 0.25f), RoundedCornerShape(50))
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Text(
             text = label,
-            color = textColor,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold
+            color = accentColor,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -64,33 +56,27 @@ fun ConditionStatusChip(
     strings: AppStrings,
     modifier: Modifier = Modifier
 ) {
-    val (label, bgColor, textColor) = if (isComplete) {
-        Triple(
-            strings.statusAlokasiSisaLengkap,
-            StatusGreen.copy(alpha = 0.15f),
-            StatusGreen
-        )
+    val (label, accentColor) = if (isComplete) {
+        strings.statusAlokasiSisaLengkap to StatusGreen
     } else {
-        Triple(
-            strings.statusAlokasiSisaBelumLengkap,
-            StatusAmber.copy(alpha = 0.15f),
-            StatusAmber
-        )
+        strings.statusAlokasiSisaBelumLengkap to StatusAmber
     }
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(bgColor)
-            .padding(horizontal = 8.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(50))
+            .background(accentColor.copy(alpha = 0.13f))
+            .border(1.dp, accentColor.copy(alpha = 0.25f), RoundedCornerShape(50))
+            .padding(horizontal = 9.dp, vertical = 3.dp)
     ) {
         Text(
             text = label,
-            color = textColor,
+            color = accentColor,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
-            softWrap = false
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

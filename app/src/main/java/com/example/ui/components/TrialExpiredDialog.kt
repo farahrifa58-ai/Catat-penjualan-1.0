@@ -44,12 +44,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
-import com.example.ui.theme.StatusAmber
-import com.example.ui.theme.StatusRed
+import com.example.model.AppStrings
 import com.example.util.AppConfig
 
 @Composable
-fun TrialExpiredDialog() {
+fun TrialExpiredDialog(
+    strings: AppStrings
+) {
     val context = LocalContext.current
     val email = AppConfig.DEVELOPER_EMAIL
 
@@ -70,14 +71,14 @@ fun TrialExpiredDialog() {
                 ) {
                     Icon(
                         imageVector = Icons.Default.Lock,
-                        contentDescription = "Trial Selesai",
+                        contentDescription = strings.trialExpiredTitle,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(36.dp)
                     )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    text = "Masa Uji Coba Selesai (30 Menit)",
+                    text = strings.trialExpiredTitle,
                     fontWeight = FontWeight.Bold,
                     fontSize = 20.sp,
                     textAlign = TextAlign.Center,
@@ -85,7 +86,7 @@ fun TrialExpiredDialog() {
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Batas Waktu Versi Trial Telah Berakhir",
+                    text = strings.trialExpiredSubtitle,
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
@@ -99,7 +100,7 @@ fun TrialExpiredDialog() {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Waktu uji coba aplikasi Catat Jualan telah selesai (30 menit). Untuk terus menggunakan aplikasi dan membuka akses penuh tanpa batas waktu, silakan upgrade ke Full Version dengan menghubungi email pengembang: $email",
+                    text = strings.trialExpiredDescTemplate.format(email),
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -123,7 +124,7 @@ fun TrialExpiredDialog() {
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Dapatkan Full Version:",
+                                text = strings.dapatkanFullVersion,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.primary
@@ -146,12 +147,12 @@ fun TrialExpiredDialog() {
                     val intent = Intent(Intent.ACTION_SENDTO).apply {
                         data = Uri.parse("mailto:$email")
                         putExtra(Intent.EXTRA_SUBJECT, "Upgrade Catat Jualan - Full Version")
-                        putExtra(Intent.EXTRA_TEXT, "Halo Rafline Dev, saya ingin mengupgrade aplikasi Catat Jualan ke Full Version.")
+                        putExtra(Intent.EXTRA_TEXT, "Hello Rafline Dev, I would like to upgrade Catat Jualan to Full Version.")
                     }
                     try {
-                        context.startActivity(Intent.createChooser(intent, "Kirim Email via..."))
+                        context.startActivity(Intent.createChooser(intent, strings.kirimEmailVia))
                     } catch (_: Exception) {
-                        Toast.makeText(context, "Silakan hubungi: $email", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "${strings.silakanHubungiPrefix} $email", Toast.LENGTH_LONG).show()
                     }
                 },
                 shape = RoundedCornerShape(10.dp),
@@ -159,7 +160,7 @@ fun TrialExpiredDialog() {
             ) {
                 Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Hubungi via Email")
+                Text(strings.hubungiViaEmail)
             }
         },
         dismissButton = {
@@ -168,14 +169,14 @@ fun TrialExpiredDialog() {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                     val clip = ClipData.newPlainText("Developer Email", email)
                     clipboard.setPrimaryClip(clip)
-                    Toast.makeText(context, "Email disalin: $email", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "${strings.emailDisalinPrefix} $email", Toast.LENGTH_SHORT).show()
                 },
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Salin Alamat Email")
+                Text(strings.salinAlamatEmail)
             }
         }
     )

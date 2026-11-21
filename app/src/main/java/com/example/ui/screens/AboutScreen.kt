@@ -23,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,7 +32,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.model.TranslationHelper
 import com.example.ui.viewmodel.MainViewModel
 
 @Composable
@@ -39,7 +42,8 @@ fun AboutScreen(
     viewModel: MainViewModel,
     modifier: Modifier = Modifier
 ) {
-    val strings = viewModel.strings
+    val language by viewModel.language.collectAsStateWithLifecycle()
+    val strings = TranslationHelper.get(language)
 
     Column(
         modifier = modifier
@@ -61,7 +65,7 @@ fun AboutScreen(
         ) {
             Image(
                 painter = painterResource(id = R.drawable.app_logo_main),
-                contentDescription = "Catat Jualan Logo",
+                contentDescription = strings.appName,
                 modifier = Modifier
                     .size(72.dp)
                     .clip(RoundedCornerShape(16.dp))
@@ -71,14 +75,14 @@ fun AboutScreen(
         Spacer(modifier = Modifier.height(16.dp))
 
         Text(
-            text = "Catat Jualan",
+            text = strings.appName,
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground
         )
 
         Text(
-            text = if (com.example.util.AppConfig.IS_TRIAL) "Versi Trial (30 Menit)" else "Full Version",
+            text = if (com.example.util.AppConfig.IS_TRIAL) strings.versiTrialLabel else strings.fullVersionLabel,
             fontSize = 15.sp,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.Bold
@@ -115,7 +119,7 @@ fun AboutScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Status Versi Badge (Clean and professional, no red text)
+                // Status Versi Badge
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -126,7 +130,7 @@ fun AboutScreen(
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        text = if (com.example.util.AppConfig.IS_TRIAL) "Status: Versi Trial (Akses 30 Menit)" else "Status: Full Version (Akses Penuh)",
+                        text = if (com.example.util.AppConfig.IS_TRIAL) strings.statusTrialBadge else strings.statusFullBadge,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (com.example.util.AppConfig.IS_TRIAL) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
@@ -136,7 +140,7 @@ fun AboutScreen(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
-                    text = "Developer: Rafline Dev",
+                    text = strings.namaPengembang,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -145,28 +149,19 @@ fun AboutScreen(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = "Kontak: ${com.example.util.AppConfig.DEVELOPER_EMAIL}",
+                    text = "${strings.kontakPrefix} ${com.example.util.AppConfig.DEVELOPER_EMAIL}",
                     fontSize = 13.sp,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
                 )
 
                 Spacer(modifier = Modifier.height(6.dp))
-                if (com.example.util.AppConfig.IS_TRIAL) {
-                    Text(
-                        text = "Batas Trial: Akses 30 menit, maksimal 2 lapak, dan 2 produk.\nUntuk upgrade ke Full Version, silakan hubungi email di atas.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                } else {
-                    Text(
-                        text = "Versi Penuh: Akses permanen tanpa batas waktu, lapak, atau produk.",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                }
+                Text(
+                    text = if (com.example.util.AppConfig.IS_TRIAL) strings.batasTrialAboutDesc else strings.versiPenuhAboutDesc,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
             }
         }
 

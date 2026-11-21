@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,12 +11,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.RestaurantMenu
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -25,15 +24,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.AppStrings
+import com.example.model.BusinessProfile
+import com.example.ui.theme.EmeraldGradientEnd
+import com.example.ui.theme.EmeraldGradientStart
 import com.example.ui.viewmodel.ScreenDestination
 
 @Composable
 fun AppTopBar(
     currentScreen: ScreenDestination,
+    businessProfile: BusinessProfile,
+    strings: AppStrings,
     onNavigateBack: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
@@ -41,15 +49,28 @@ fun AppTopBar(
     val isSubScreen = currentScreen in listOf(
         ScreenDestination.PENGATURAN,
         ScreenDestination.TENTANG,
+        ScreenDestination.TUTORIAL,
         ScreenDestination.DETAIL_TRANSAKSI,
         ScreenDestination.ATUR_HARGA,
         ScreenDestination.LAPAK
     )
 
+    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+    val headerBrush = if (isDark) {
+        Brush.horizontalGradient(listOf(Color(0xFF133B24), Color(0xFF1B5233)))
+    } else {
+        Brush.horizontalGradient(listOf(EmeraldGradientStart, EmeraldGradientEnd))
+    }
+
+    val iconOption = businessProfile.iconOption
+    val colorOption = businessProfile.colorOption
+
     Surface(
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp,
-        modifier = modifier.fillMaxWidth()
+        color = Color.Transparent,
+        shadowElevation = 4.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .background(headerBrush)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -64,24 +85,27 @@ fun AppTopBar(
                     modifier = Modifier.testTag("topbar_back_button")
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
-                        tint = MaterialTheme.colorScheme.primary
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = strings.kembali,
+                        tint = Color.White
                     )
                 }
             } else {
+                val iconShape = RoundedCornerShape(12.dp)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .size(40.dp)
+                        .clip(iconShape)
+                        .background(colorOption.backgroundColor)
+                        .border(1.5.dp, Color.White.copy(alpha = 0.4f), iconShape)
+                        .testTag("topbar_business_icon")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.RestaurantMenu,
-                        contentDescription = "App Logo",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
+                        imageVector = iconOption.icon,
+                        contentDescription = businessProfile.displayName,
+                        tint = colorOption.contentColor,
+                        modifier = Modifier.size(21.dp)
                     )
                 }
             }
@@ -91,22 +115,37 @@ fun AppTopBar(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = when (currentScreen) {
-                        ScreenDestination.SPLASH -> "Catat Jualan"
-                        ScreenDestination.PENGATURAN -> "Pengaturan"
-                        ScreenDestination.TENTANG -> "Tentang Catat Jualan"
-                        ScreenDestination.DETAIL_TRANSAKSI -> "Detail Transaksi"
-                        ScreenDestination.SETORAN -> "Catat Setoran"
-                        ScreenDestination.PENJUALAN -> "Input Penjualan"
-                        ScreenDestination.RIWAYAT -> "Riwayat & Laporan"
-                        ScreenDestination.MENU -> "Menu & Lapak"
-                        ScreenDestination.LAPAK -> "Daftar Lapak"
-                        ScreenDestination.ATUR_HARGA -> "Pengaturan Harga Lapak"
-                        ScreenDestination.BERANDA -> "Catat Jualan"
+                        ScreenDestination.SPLASH -> businessProfile.displayName
+                        ScreenDestination.BERANDA -> businessProfile.displayName
+                        ScreenDestination.PENGATURAN -> strings.judulPengaturan
+                        ScreenDestination.TENTANG -> strings.tentangCatatJualan
+                        ScreenDestination.TUTORIAL -> strings.tutorialSingkat
+                        ScreenDestination.DETAIL_TRANSAKSI -> strings.detailTransaksi
+                        ScreenDestination.SETORAN -> strings.catatSetoran
+                        ScreenDestination.PENJUALAN -> strings.inputHasilPenjualan
+                        ScreenDestination.RIWAYAT -> "${strings.riwayat} & ${strings.tabLaporan}"
+                        ScreenDestination.MENU -> "${strings.menu} & ${strings.lapak}"
+                        ScreenDestination.LAPAK -> strings.manajemenLapak
+                        ScreenDestination.ATUR_HARGA -> strings.aturHargaPerLapak
                     },
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("topbar_title")
                 )
+
+                if (currentScreen == ScreenDestination.BERANDA && businessProfile.tagline.isNotBlank()) {
+                    Text(
+                        text = businessProfile.tagline,
+                        fontSize = 11.5.sp,
+                        color = Color.White.copy(alpha = 0.84f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("topbar_business_tagline")
+                    )
+                }
             }
 
             if (!isSubScreen) {
@@ -115,9 +154,9 @@ fun AppTopBar(
                     modifier = Modifier.testTag("topbar_settings_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = "Pengaturan",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = strings.pengaturan,
+                        tint = Color.White
                     )
                 }
             }

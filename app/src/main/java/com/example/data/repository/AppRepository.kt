@@ -9,6 +9,7 @@ import com.example.data.local.entity.PaymentEntity
 import com.example.data.local.entity.StallEntity
 import com.example.data.local.entity.StallMenuPriceEntity
 import com.example.model.DepositWithDetails
+import com.example.util.ImageStorageHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
@@ -74,8 +75,120 @@ class AppRepository(private val appDao: AppDao) {
         appDao.deleteMenuItemById(id)
     }
 
-    suspend fun ensureInitialData() = withContext(Dispatchers.IO) {
-        // Database dimulai 100% bersih tanpa produk dan tanpa lapak bawaan
+    suspend fun ensureInitialData(
+        shouldSeedExamples: Boolean = false,
+        onSeeded: () -> Unit = {}
+    ) = withContext(Dispatchers.IO) {
+        if (!shouldSeedExamples) return@withContext
+        val existingMenus = appDao.getAllMenuItemsList()
+        val existingStalls = appDao.getAllStallsList()
+        if (existingMenus.isEmpty() && existingStalls.isEmpty()) {
+            seedDefaultSampleData()
+        }
+        onSeeded()
+    }
+
+    private suspend fun seedDefaultSampleData() {
+        // 5 Contoh Produk Kuliner dengan Foto Asli (bisa diedit atau dihapus pengguna)
+        val risolId = appDao.insertMenuItem(
+            MenuItemEntity(
+                name = "Risol Mayo",
+                hpp = 2000.0,
+                price = 3500.0,
+                unit = "pcs",
+                isActive = true,
+                photoUri = ImageStorageHelper.SAMPLE_PHOTO_RISOL_MAYO
+            )
+        )
+        val burgerId = appDao.insertMenuItem(
+            MenuItemEntity(
+                name = "Burger Mini",
+                hpp = 4500.0,
+                price = 8000.0,
+                unit = "pcs",
+                isActive = true,
+                photoUri = ImageStorageHelper.SAMPLE_PHOTO_BURGER_MINI
+            )
+        )
+        val donatId = appDao.insertMenuItem(
+            MenuItemEntity(
+                name = "Donat Cokelat",
+                hpp = 2500.0,
+                price = 5000.0,
+                unit = "pcs",
+                isActive = true,
+                photoUri = ImageStorageHelper.SAMPLE_PHOTO_DONAT_COKELAT
+            )
+        )
+        val pastelId = appDao.insertMenuItem(
+            MenuItemEntity(
+                name = "Pastel Ayam",
+                hpp = 2000.0,
+                price = 4000.0,
+                unit = "pcs",
+                isActive = true,
+                photoUri = ImageStorageHelper.SAMPLE_PHOTO_PASTEL_AYAM
+            )
+        )
+        val lemperId = appDao.insertMenuItem(
+            MenuItemEntity(
+                name = "Lemper Ayam",
+                hpp = 2200.0,
+                price = 4000.0,
+                unit = "pcs",
+                isActive = true,
+                photoUri = ImageStorageHelper.SAMPLE_PHOTO_LEMPER_AYAM
+            )
+        )
+
+        // 3 Contoh Lapak (bisa diedit atau dihapus pengguna)
+        val stall1Id = appDao.insertStall(
+            StallEntity(
+                name = "Lapak Kantin Sekolah",
+                address = "Jl. Pendidikan No. 12",
+                notes = "Buka 06:30 - 14:00",
+                isActive = true
+            )
+        )
+        val stall2Id = appDao.insertStall(
+            StallEntity(
+                name = "Lapak Pasar Pagi",
+                address = "Blok B, Pintu Masuk Utama",
+                notes = "Ramai pukul 06:00 - 10:00",
+                isActive = true
+            )
+        )
+        val stall3Id = appDao.insertStall(
+            StallEntity(
+                name = "Lapak Warung Kopi Simpang",
+                address = "Simpang Tiga Utama",
+                notes = "Setor pagi & sore",
+                isActive = true
+            )
+        )
+
+        // Contoh harga khusus per lapak
+        val samplePrices = listOf(
+            // Lapak 1: Harga standar ramah kantin
+            StallMenuPriceEntity(stallId = stall1Id, menuId = risolId, price = 3500.0),
+            StallMenuPriceEntity(stallId = stall1Id, menuId = burgerId, price = 8000.0),
+            StallMenuPriceEntity(stallId = stall1Id, menuId = donatId, price = 5000.0),
+            StallMenuPriceEntity(stallId = stall1Id, menuId = pastelId, price = 4000.0),
+            StallMenuPriceEntity(stallId = stall1Id, menuId = lemperId, price = 4000.0),
+            // Lapak 2: Pasar Pagi
+            StallMenuPriceEntity(stallId = stall2Id, menuId = risolId, price = 4000.0),
+            StallMenuPriceEntity(stallId = stall2Id, menuId = burgerId, price = 8500.0),
+            StallMenuPriceEntity(stallId = stall2Id, menuId = donatId, price = 5500.0),
+            StallMenuPriceEntity(stallId = stall2Id, menuId = pastelId, price = 4000.0),
+            StallMenuPriceEntity(stallId = stall2Id, menuId = lemperId, price = 4500.0),
+            // Lapak 3: Warung Kopi Simpang
+            StallMenuPriceEntity(stallId = stall3Id, menuId = risolId, price = 4000.0),
+            StallMenuPriceEntity(stallId = stall3Id, menuId = burgerId, price = 9000.0),
+            StallMenuPriceEntity(stallId = stall3Id, menuId = donatId, price = 5000.0),
+            StallMenuPriceEntity(stallId = stall3Id, menuId = pastelId, price = 4500.0),
+            StallMenuPriceEntity(stallId = stall3Id, menuId = lemperId, price = 4500.0)
+        )
+        appDao.insertStallPrices(samplePrices)
     }
 
     // === Deposits & Aggregates ===
@@ -138,8 +251,7 @@ class AppRepository(private val appDao: AppDao) {
         appDao.clearStalls()
         appDao.clearMenuItems()
 
-        // Sesuai permintaan pengguna: semua contoh produk dan lapak dihapus.
-        // Pengguna baru bebas menambahkan produk dan lapak mereka sendiri.
+        seedDefaultSampleData()
     }
 
     // === Google Drive Backup & Restore Operations ===

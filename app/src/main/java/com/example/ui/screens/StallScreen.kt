@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,22 +18,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.PriceChange
-import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -56,6 +48,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.entity.StallEntity
+import com.example.model.TranslationHelper
+import com.example.ui.components.ModernIcons
+import com.example.ui.components.ModernPrimaryFab
+import com.example.ui.components.PastelIconContainer
+import com.example.ui.components.SoftDeleteButton
+import com.example.ui.components.SoftEditButton
 import com.example.ui.theme.StatusGreen
 import com.example.ui.viewmodel.MainViewModel
 import com.example.ui.viewmodel.ScreenDestination
@@ -66,7 +64,8 @@ fun StallScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val strings = viewModel.strings
+    val language by viewModel.language.collectAsStateWithLifecycle()
+    val strings = TranslationHelper.get(language)
     val stalls by viewModel.allStalls.collectAsStateWithLifecycle()
 
     var showAddEditDialog by remember { mutableStateOf(false) }
@@ -76,7 +75,9 @@ fun StallScreen(
 
     Scaffold(
         floatingActionButton = {
-            FloatingActionButton(
+            ModernPrimaryFab(
+                text = strings.tambahLapak,
+                icon = ModernIcons.Plus,
                 onClick = {
                     if (viewModel.isTrial && stalls.size >= com.example.util.AppConfig.TRIAL_MAX_STALLS) {
                         showTrialLimitAlert = true
@@ -85,12 +86,8 @@ fun StallScreen(
                         showAddEditDialog = true
                     }
                 },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.testTag("stall_fab_add")
-            ) {
-                Icon(Icons.Default.Add, contentDescription = strings.tambahLapak)
-            }
+            )
         },
         modifier = modifier
     ) { innerPadding ->
@@ -123,19 +120,19 @@ fun StallScreen(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Text(
-                                text = "Atur harga jual berbeda untuk setiap lapak",
+                                text = strings.aturHargaBerbedaDesc,
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                             )
                         }
                         OutlinedButton(
                             onClick = { viewModel.navigateTo(ScreenDestination.ATUR_HARGA) },
-                            shape = RoundedCornerShape(8.dp),
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.testTag("stall_btn_manage_prices")
                         ) {
-                            Icon(Icons.Default.PriceChange, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(text = "Atur", fontSize = 12.sp)
+                            Icon(ModernIcons.Coins, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(text = strings.aturSingkat, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -152,9 +149,10 @@ fun StallScreen(
             } else {
                 items(stalls, key = { "stall_${it.id}" }) { stall ->
                     Card(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("stall_item_${stall.id}")
@@ -165,23 +163,13 @@ fun StallScreen(
                                 verticalAlignment = Alignment.Top,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(46.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(
-                                            if (stall.isActive) MaterialTheme.colorScheme.primaryContainer
-                                            else MaterialTheme.colorScheme.surfaceVariant
-                                        )
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Storefront,
-                                        contentDescription = null,
-                                        tint = if (stall.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
+                                PastelIconContainer(
+                                    icon = ModernIcons.Store,
+                                    accentColor = if (stall.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                    size = 46.dp,
+                                    iconSize = 22.dp,
+                                    cornerRadius = 14.dp
+                                )
 
                                 Spacer(modifier = Modifier.width(12.dp))
 
@@ -223,7 +211,7 @@ fun StallScreen(
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
                                     Text(
-                                        text = if (stall.isActive) "Aktif" else "Nonaktif",
+                                        text = if (stall.isActive) strings.aktif else strings.nonaktif,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = if (stall.isActive) StatusGreen else MaterialTheme.colorScheme.outline
@@ -253,7 +241,7 @@ fun StallScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "Status:",
+                                        text = strings.statusPrefix,
                                         fontSize = 13.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -268,40 +256,24 @@ fun StallScreen(
                                     )
                                 }
 
-                                // Right: Edit & Delete buttons
+                                // Right: Soft Edit & Delete buttons
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    OutlinedButton(
+                                    SoftEditButton(
                                         onClick = {
                                             editingStall = stall
                                             showAddEditDialog = true
                                         },
-                                        shape = RoundedCornerShape(8.dp),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                        modifier = Modifier.height(34.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Edit,
-                                            contentDescription = strings.editLapak,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(text = "Edit", fontSize = 12.sp)
-                                    }
+                                        contentDescription = strings.editLapak,
+                                        label = strings.editSingkat
+                                    )
 
-                                    IconButton(
+                                    SoftDeleteButton(
                                         onClick = { stallToDelete = stall },
-                                        modifier = Modifier.size(34.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Delete,
-                                            contentDescription = strings.hapusLapak,
-                                            tint = MaterialTheme.colorScheme.error,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
+                                        contentDescription = strings.hapusLapak
+                                    )
                                 }
                             }
                         }
@@ -360,11 +332,12 @@ fun StallScreen(
     }
 
     if (showTrialLimitAlert) {
+        val limitName = "2 ${strings.lapakUnit}"
         AlertDialog(
             onDismissRequest = { showTrialLimitAlert = false },
             title = {
                 Text(
-                    text = "Batas Versi Trial (2 Lapak)",
+                    text = strings.trialLimitTitleTemplate.format(limitName),
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
                     color = MaterialTheme.colorScheme.onSurface
@@ -373,7 +346,7 @@ fun StallScreen(
             text = {
                 Column {
                     Text(
-                        text = "Versi Trial dibatasi maksimal 2 lapak. Untuk menambah lapak tanpa batas dan menikmati akses permanen, silakan upgrade ke Full Version dengan menghubungi pengembang:",
+                        text = strings.trialLimitDescTemplate.format(limitName),
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -394,17 +367,17 @@ fun StallScreen(
                             putExtra(Intent.EXTRA_SUBJECT, "Upgrade Catat Jualan - Full Version")
                         }
                         try {
-                            context.startActivity(Intent.createChooser(intent, "Kirim Email..."))
+                            context.startActivity(Intent.createChooser(intent, strings.kirimEmailVia))
                         } catch (_: Exception) {}
                         showTrialLimitAlert = false
                     }
                 ) {
-                    Text("Hubungi via Email")
+                    Text(strings.hubungiViaEmail)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showTrialLimitAlert = false }) {
-                    Text("Tutup")
+                    Text(strings.tutup)
                 }
             }
         )
@@ -431,7 +404,7 @@ fun AddEditStallDialog(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(strings.namaLapakLabel) },
-                    placeholder = { Text("Contoh: Lapak A, Lapak Simpang") },
+                    placeholder = { Text(strings.contohLapakHint) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("dialog_stall_name_input")
                 )
@@ -440,7 +413,7 @@ fun AddEditStallDialog(
                     value = address,
                     onValueChange = { address = it },
                     label = { Text(strings.alamatLapak) },
-                    placeholder = { Text("Lokasi lapak...") },
+                    placeholder = { Text(strings.lokasiJalanLapakHint) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("dialog_stall_address_input")
                 )
@@ -448,7 +421,7 @@ fun AddEditStallDialog(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Catatan Tambahan (Opsional)") },
+                    label = { Text(strings.catatanTambahan) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

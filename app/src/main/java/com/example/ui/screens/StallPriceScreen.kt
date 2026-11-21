@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,20 +9,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Fastfood
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -42,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -51,6 +42,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.entity.MenuItemEntity
 import com.example.data.local.entity.StallEntity
+import com.example.model.TranslationHelper
+import com.example.ui.components.ModernIcons
+import com.example.ui.components.PastelIconContainer
 import com.example.ui.theme.StatusGreen
 import com.example.ui.viewmodel.MainViewModel
 import com.example.util.FormatUtils
@@ -60,7 +54,8 @@ fun StallPriceScreen(
     viewModel: MainViewModel,
     modifier: Modifier = Modifier
 ) {
-    val strings = viewModel.strings
+    val language by viewModel.language.collectAsStateWithLifecycle()
+    val strings = TranslationHelper.get(language)
     val activeMenus by viewModel.activeMenuItems.collectAsStateWithLifecycle()
     val stalls by viewModel.activeStalls.collectAsStateWithLifecycle()
     val allPrices by viewModel.allStallPrices.collectAsStateWithLifecycle()
@@ -83,14 +78,14 @@ fun StallPriceScreen(
                 modifier = Modifier.padding(12.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Info,
+                    imageVector = ModernIcons.InfoCircle,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = "Pilih menu makanan, kemudian atur harga jual khusus untuk masing-masing lapak.",
+                    text = strings.infoAturHargaNotice,
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -134,7 +129,7 @@ fun StallPriceScreen(
             ) {
                 item {
                     Text(
-                        text = "Harga untuk ${menu.name} (Harga Standar: ${FormatUtils.formatRupiah(menu.price)} / ${menu.unit})",
+                        text = strings.hargaUntukMenuTemplate.format(menu.name, FormatUtils.formatRupiah(menu.price), menu.unit),
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.primary,
@@ -155,6 +150,7 @@ fun StallPriceScreen(
                             stall = stall,
                             menu = menu,
                             savedPrice = currentPrice,
+                            saveLabel = strings.simpan,
                             onSavePrice = { newPrice ->
                                 viewModel.setStallPrice(stall.id, menu.id, newPrice)
                             }
@@ -171,6 +167,7 @@ fun StallPriceRowCard(
     stall: StallEntity,
     menu: MenuItemEntity,
     savedPrice: Double,
+    saveLabel: String,
     onSavePrice: (Double) -> Unit
 ) {
     var priceText by remember(savedPrice) {
@@ -179,9 +176,10 @@ fun StallPriceRowCard(
     var isDirty by remember(savedPrice) { mutableStateOf(false) }
 
     Card(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
         modifier = Modifier.fillMaxWidth().testTag("price_row_stall_${stall.id}")
     ) {
         Row(
@@ -190,20 +188,13 @@ fun StallPriceRowCard(
                 .fillMaxWidth()
                 .padding(14.dp)
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Storefront,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
+            PastelIconContainer(
+                icon = ModernIcons.Store,
+                accentColor = MaterialTheme.colorScheme.primary,
+                size = 42.dp,
+                iconSize = 20.dp,
+                cornerRadius = 12.dp
+            )
 
             Spacer(modifier = Modifier.width(12.dp))
 
@@ -247,7 +238,7 @@ fun StallPriceRowCard(
                         isDirty = false
                     }
                 },
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (isDirty) MaterialTheme.colorScheme.primary else StatusGreen
                 ),
@@ -255,8 +246,8 @@ fun StallPriceRowCard(
                 modifier = Modifier.testTag("price_save_stall_${stall.id}")
             ) {
                 Icon(
-                    imageVector = Icons.Default.Check,
-                    contentDescription = "Simpan",
+                    imageVector = ModernIcons.Check,
+                    contentDescription = saveLabel,
                     modifier = Modifier.size(16.dp)
                 )
             }

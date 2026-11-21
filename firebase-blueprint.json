@@ -1,0 +1,217 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "Admin Record",
+      "description": "Trusted admin role marker document stored under /admins/{uid}.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "description": "Admin email address" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["email", "createdAt"]
+    },
+    "ActivationCode": {
+      "title": "Activation Code",
+      "description": "One-time purchase activation code used to register and bind a buyer account.",
+      "type": "object",
+      "properties": {
+        "status": { "type": "string", "enum": ["available", "used"], "description": "Code status" },
+        "createdByUid": { "type": "string", "description": "UID of admin who generated the code" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of generation" },
+        "usedByUid": { "type": "string", "description": "UID of buyer who redeemed the code" },
+        "usedByEmail": { "type": "string", "description": "Email of buyer who redeemed the code" },
+        "usedByBusinessName": { "type": "string", "description": "Business name of buyer who redeemed the code" },
+        "usedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when code was redeemed" }
+      },
+      "required": ["status", "createdByUid", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Authenticated user account, single-device binding lock, license code, and business branding settings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID" },
+        "email": { "type": "string", "description": "Authenticated user email" },
+        "businessName": { "type": "string", "description": "Business or owner display name" },
+        "tagline": { "type": "string", "description": "Optional business tagline" },
+        "iconKey": { "type": "string", "description": "Selected culinary icon key" },
+        "colorKey": { "type": "string", "description": "Selected business badge color key" },
+        "licenseCode": { "type": "string", "description": "Redeemed activation code or ADMIN-OWNER" },
+        "registeredDeviceId": { "type": "string", "description": "Bound device identifier; empty string if reset by admin" },
+        "active": { "type": "boolean", "description": "Whether account is active" },
+        "seededDefaults": { "type": "boolean", "description": "Whether initial sample menus/stalls have been seeded" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp of account creation" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp of last profile update" }
+      },
+      "required": [
+        "userId",
+        "email",
+        "businessName",
+        "tagline",
+        "iconKey",
+        "colorKey",
+        "licenseCode",
+        "registeredDeviceId",
+        "active",
+        "seededDefaults",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MenuItem": {
+      "title": "Menu Item",
+      "description": "User-scoped culinary menu product.",
+      "type": "object",
+      "properties": {
+        "localId": { "type": "integer", "description": "Stable numeric ID matching document ID" },
+        "name": { "type": "string", "description": "Product name" },
+        "hpp": { "type": "number", "description": "Cost of goods sold per unit" },
+        "price": { "type": "number", "description": "Standard selling price" },
+        "unit": { "type": "string", "description": "Unit label (pcs, porsi, etc.)" },
+        "photoUri": { "type": "string", "description": "Optional bundled drawable key or local image URI" },
+        "active": { "type": "boolean", "description": "Whether menu item is active" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["localId", "name", "hpp", "price", "unit", "active", "createdAt", "updatedAt"]
+    },
+    "Stall": {
+      "title": "Stall",
+      "description": "User-scoped partner stall (lapak).",
+      "type": "object",
+      "properties": {
+        "localId": { "type": "integer", "description": "Stable numeric ID matching document ID" },
+        "name": { "type": "string", "description": "Stall name" },
+        "address": { "type": "string", "description": "Stall address" },
+        "notes": { "type": "string", "description": "Optional notes" },
+        "photoUri": { "type": "string", "description": "Optional image URI" },
+        "active": { "type": "boolean", "description": "Whether stall is active" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["localId", "name", "address", "notes", "active", "createdAt", "updatedAt"]
+    },
+    "StallMenuPrice": {
+      "title": "Stall Menu Price",
+      "description": "User-scoped custom selling price for a menu item at a specific stall.",
+      "type": "object",
+      "properties": {
+        "localId": { "type": "integer", "description": "Stable numeric ID" },
+        "stallId": { "type": "integer", "description": "Stall numeric ID" },
+        "menuId": { "type": "integer", "description": "Menu numeric ID" },
+        "price": { "type": "number", "description": "Custom stall selling price" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["localId", "stallId", "menuId", "price", "createdAt", "updatedAt"]
+    },
+    "Deposit": {
+      "title": "Deposit",
+      "description": "User-scoped daily food deposit header for a stall.",
+      "type": "object",
+      "properties": {
+        "localId": { "type": "integer", "description": "Stable numeric ID" },
+        "stallId": { "type": "integer", "description": "Optional linked stall numeric ID" },
+        "stallName": { "type": "string", "description": "Snapshot stall name" },
+        "date": { "type": "string", "description": "ISO date YYYY-MM-DD" },
+        "notes": { "type": "string", "description": "Delivery or holiday notes" },
+        "holiday": { "type": "boolean", "description": "Whether stall was closed/holiday" },
+        "createdAtMillis": { "type": "integer", "description": "Creation epoch milliseconds for sorting" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["localId", "stallName", "date", "notes", "holiday", "createdAtMillis", "createdAt", "updatedAt"]
+    },
+    "DepositItem": {
+      "title": "Deposit Item",
+      "description": "User-scoped line item belonging to a deposit.",
+      "type": "object",
+      "properties": {
+        "localId": { "type": "integer", "description": "Stable numeric ID" },
+        "depositId": { "type": "integer", "description": "Parent deposit numeric ID" },
+        "menuId": { "type": "integer", "description": "Optional menu numeric ID" },
+        "menuName": { "type": "string", "description": "Snapshot menu name" },
+        "unit": { "type": "string", "description": "Unit label" },
+        "priceSnapshot": { "type": "number", "description": "Snapshot unit selling price" },
+        "quantitySent": { "type": "integer", "description": "Quantity delivered" },
+        "quantitySold": { "type": "integer", "description": "Quantity sold" },
+        "recordedSale": { "type": "boolean", "description": "Whether sales have been recorded" },
+        "damagedQty": { "type": "integer", "description": "Damaged quantity" },
+        "resaleableQty": { "type": "integer", "description": "Resaleable quantity" },
+        "selfConsumedQty": { "type": "integer", "description": "Self-consumed quantity" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": [
+        "localId",
+        "depositId",
+        "menuName",
+        "unit",
+        "priceSnapshot",
+        "quantitySent",
+        "quantitySold",
+        "recordedSale",
+        "damagedQty",
+        "resaleableQty",
+        "selfConsumedQty",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "User-scoped payment record against a deposit.",
+      "type": "object",
+      "properties": {
+        "localId": { "type": "integer", "description": "Stable numeric ID" },
+        "depositId": { "type": "integer", "description": "Parent deposit numeric ID" },
+        "amountPaid": { "type": "number", "description": "Payment amount" },
+        "paymentDate": { "type": "string", "description": "ISO date YYYY-MM-DD" },
+        "paymentMethod": { "type": "string", "description": "Tunai, Transfer, or QRIS" },
+        "notes": { "type": "string", "description": "Optional payment notes" },
+        "createdAtMillis": { "type": "integer", "description": "Creation epoch milliseconds" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["localId", "depositId", "amountPaid", "paymentDate", "paymentMethod", "notes", "createdAtMillis", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Admin role directory"
+    },
+    "/activation_codes/{codeId}": {
+      "schema": { "$ref": "#/entities/ActivationCode" },
+      "description": "One-time purchase activation codes managed by admin and redeemed atomically by buyers"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user account, license code, single-device lock, and business profile settings"
+    },
+    "/users/{userId}/menus/{menuId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "User-scoped menu products"
+    },
+    "/users/{userId}/stalls/{stallId}": {
+      "schema": { "$ref": "#/entities/Stall" },
+      "description": "User-scoped partner stalls"
+    },
+    "/users/{userId}/stall_prices/{priceId}": {
+      "schema": { "$ref": "#/entities/StallMenuPrice" },
+      "description": "User-scoped custom menu prices per stall"
+    },
+    "/users/{userId}/deposits/{depositId}": {
+      "schema": { "$ref": "#/entities/Deposit" },
+      "description": "User-scoped daily deposits"
+    },
+    "/users/{userId}/deposit_items/{itemId}": {
+      "schema": { "$ref": "#/entities/DepositItem" },
+      "description": "User-scoped line items for deposits"
+    },
+    "/users/{userId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "User-scoped payment records"
+    }
+  }
+}

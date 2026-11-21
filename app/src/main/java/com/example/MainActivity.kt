@@ -1,7 +1,11 @@
 package com.example
 
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -15,48 +19,114 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.preferences.AppThemeMode
+import com.example.model.TranslationHelper
+import com.example.model.UserProfileDoc
 import com.example.ui.components.AppBottomBar
 import com.example.ui.components.AppTopBar
 import com.example.ui.screens.AboutScreen
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.DepositScreen
 import com.example.ui.screens.DetailTransactionScreen
-import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.HistoryScreen
+import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MenuScreen
 import com.example.ui.screens.SalesScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.StallPriceScreen
 import com.example.ui.screens.StallScreen
+import com.example.ui.screens.TutorialScreen
 import com.example.ui.theme.CatatJualanTheme
+import com.example.ui.viewmodel.AuthUiState
+import com.example.ui.viewmodel.AuthViewModel
 import com.example.ui.viewmodel.MainViewModel
 import com.example.ui.viewmodel.ScreenDestination
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        val fixedConfig = Configuration(newBase.resources.configuration).apply {
+            fontScale = 1.0f
+        }
+        super.attachBaseContext(newBase.createConfigurationContext(fixedConfig))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+        )
         setContent {
-            val viewModel: MainViewModel = viewModel()
-            val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+            val activity = this
+            val appContext = applicationContext
+            val authViewModel: AuthViewModel = viewModel(
+                factory = AuthViewModel.provideFactory(appContext)
+            )
+            val themeMode by authViewModel.themeMode.collectAsStateWithLifecycle()
+            val language by authViewModel.language.collectAsStateWithLifecycle()
+            val authState by authViewModel.authState.collectAsStateWithLifecycle()
             val isDarkTheme = themeMode == AppThemeMode.DARK
+            val strings = TranslationHelper.get(language)
+
+            var showSplash by rememberSaveable { mutableStateOf(true) }
+
+            LaunchedEffect(Unit) {
+                authViewModel.initializeSession(activity)
+            }
 
             CatatJualanTheme(darkTheme = isDarkTheme) {
-                CatatJualanApp(viewModel = viewModel)
+                if (showSplash) {
+                    SplashScreen(
+                        strings = strings,
+                        onTimeout = { showSplash = false }
+                    )
+                } else {
+                    when (val state = authState) {
+                        is AuthUiState.Authenticated -> {
+                            val uid = state.profile.userId.ifBlank { state.profile.id }
+                            key(uid) {
+                                val context = LocalContext.current
+                                val mainViewModel: MainViewModel = viewModel(
+                                    key = uid,
+                                    factory = MainViewModel.provideFactory(context, uid)
+                                )
+                                CatatJualanApp(
+                                    viewModel = mainViewModel,
+                                    authProfile = state.profile,
+                                    onSignOut = { authViewModel.signOut() }
+                                )
+                            }
+                        }
+
+                        else -> {
+                            AuthScreen(authViewModel = authViewModel)
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-fun CatatJualanApp(viewModel: MainViewModel) {
+fun CatatJualanApp(
+    viewModel: MainViewModel,
+    authProfile: UserProfileDoc,
+    onSignOut: () -> Unit
+) {
     val currentScreen by viewModel.currentScreen.collectAsStateWithLifecycle()
-    val strings = viewModel.strings
+    val currentLanguage by viewModel.language.collectAsStateWithLifecycle()
+    val businessProfile by viewModel.businessProfile.collectAsStateWithLifecycle()
+    val strings = TranslationHelper.get(currentLanguage)
     val snackbarHostState = remember { SnackbarHostState() }
 
     val isTrialExpired by viewModel.isTrialExpired.collectAsStateWithLifecycle()
@@ -78,23 +148,14 @@ fun CatatJualanApp(viewModel: MainViewModel) {
 
     // Show locking dialog when trial period has ended
     if (viewModel.isTrial && isTrialExpired) {
-        com.example.ui.components.TrialExpiredDialog()
-    }
-
-    // Splash screen rendered standalone in full screen
-    if (currentScreen == ScreenDestination.SPLASH) {
-        SplashScreen(
-            onTimeout = {
-                viewModel.navigateTo(ScreenDestination.BERANDA)
-            }
-        )
-        return
+        com.example.ui.components.TrialExpiredDialog(strings = strings)
     }
 
     // Handle Android system back button
     BackHandler(enabled = currentScreen != ScreenDestination.BERANDA) {
         when (currentScreen) {
             ScreenDestination.TENTANG -> viewModel.navigateTo(ScreenDestination.PENGATURAN)
+            ScreenDestination.TUTORIAL -> viewModel.navigateTo(ScreenDestination.PENGATURAN)
             ScreenDestination.PENGATURAN -> viewModel.navigateTo(ScreenDestination.BERANDA)
             ScreenDestination.DETAIL_TRANSAKSI -> viewModel.navigateTo(ScreenDestination.RIWAYAT)
             ScreenDestination.LAPAK -> viewModel.navigateTo(ScreenDestination.PENGATURAN)
@@ -106,6 +167,7 @@ fun CatatJualanApp(viewModel: MainViewModel) {
     val isSubScreen = currentScreen in listOf(
         ScreenDestination.PENGATURAN,
         ScreenDestination.TENTANG,
+        ScreenDestination.TUTORIAL,
         ScreenDestination.DETAIL_TRANSAKSI,
         ScreenDestination.ATUR_HARGA,
         ScreenDestination.LAPAK
@@ -115,9 +177,12 @@ fun CatatJualanApp(viewModel: MainViewModel) {
         topBar = {
             AppTopBar(
                 currentScreen = currentScreen,
+                businessProfile = businessProfile,
+                strings = strings,
                 onNavigateBack = {
                     when (currentScreen) {
                         ScreenDestination.TENTANG -> viewModel.navigateTo(ScreenDestination.PENGATURAN)
+                        ScreenDestination.TUTORIAL -> viewModel.navigateTo(ScreenDestination.PENGATURAN)
                         ScreenDestination.PENGATURAN -> viewModel.navigateTo(ScreenDestination.BERANDA)
                         ScreenDestination.DETAIL_TRANSAKSI -> viewModel.navigateTo(ScreenDestination.RIWAYAT)
                         ScreenDestination.LAPAK -> viewModel.navigateTo(ScreenDestination.PENGATURAN)
@@ -149,7 +214,7 @@ fun CatatJualanApp(viewModel: MainViewModel) {
         ) {
             Crossfade(targetState = currentScreen, label = "ScreenTransition") { screen ->
                 when (screen) {
-                    ScreenDestination.SPLASH -> { /* Handled above */ }
+                    ScreenDestination.SPLASH -> HomeScreen(viewModel = viewModel)
                     ScreenDestination.BERANDA -> HomeScreen(viewModel = viewModel)
                     ScreenDestination.SETORAN -> DepositScreen(viewModel = viewModel)
                     ScreenDestination.PENJUALAN -> SalesScreen(viewModel = viewModel)
@@ -159,8 +224,12 @@ fun CatatJualanApp(viewModel: MainViewModel) {
                     ScreenDestination.ATUR_HARGA -> StallPriceScreen(viewModel = viewModel)
                     ScreenDestination.PENGATURAN -> SettingsScreen(
                         viewModel = viewModel,
+                        authProfile = authProfile,
+                        onSignOut = onSignOut,
+                        onOpenTutorial = { viewModel.navigateTo(ScreenDestination.TUTORIAL) },
                         onOpenAbout = { viewModel.navigateTo(ScreenDestination.TENTANG) }
                     )
+                    ScreenDestination.TUTORIAL -> TutorialScreen(viewModel = viewModel)
                     ScreenDestination.TENTANG -> AboutScreen(viewModel = viewModel)
                     ScreenDestination.DETAIL_TRANSAKSI -> DetailTransactionScreen(
                         viewModel = viewModel,

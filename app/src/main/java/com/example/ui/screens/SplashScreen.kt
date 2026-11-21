@@ -29,10 +29,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.model.AppStrings
 import kotlinx.coroutines.delay
 
 @Composable
 fun SplashScreen(
+    strings: AppStrings,
     onTimeout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -86,7 +88,7 @@ fun SplashScreen(
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.app_logo_main),
-                    contentDescription = "Catat Jualan Logo",
+                    contentDescription = strings.appName,
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(RoundedCornerShape(20.dp))
@@ -97,7 +99,7 @@ fun SplashScreen(
 
             // Tulisan Catat Jualan
             Text(
-                text = "Catat Jualan",
+                text = strings.appName,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFF1E5E3A), // Hijau alami tegas
@@ -108,7 +110,7 @@ fun SplashScreen(
 
             // Tulisan by Rafline Dev
             Text(
-                text = "by Rafline Dev",
+                text = "by ${strings.developerRafline}",
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = Color(0xFF3F6B4F)
@@ -118,7 +120,7 @@ fun SplashScreen(
 
             if (com.example.util.AppConfig.IS_TRIAL) {
                 Text(
-                    text = "Versi Trial (Batas 1 Jam)",
+                    text = strings.versiTrialLabel,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFFD32F2F)
@@ -134,7 +136,7 @@ fun SplashScreen(
                 .padding(bottom = 36.dp)
         ) {
             Text(
-                text = "Manajemen Penjualan & Setoran Kuliner",
+                text = strings.splashTagline,
                 fontSize = 12.sp,
                 color = Color(0xFF5A7B67),
                 fontWeight = FontWeight.Medium

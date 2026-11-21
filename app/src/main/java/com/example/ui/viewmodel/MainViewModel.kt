@@ -1,9 +1,11 @@
 package com.example.ui.viewmodel
 
-import android.app.Application
-import androidx.lifecycle.AndroidViewModel
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.example.data.local.AppDatabase
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.local.entity.DepositEntity
 import com.example.data.local.entity.DepositItemEntity
 import com.example.data.local.entity.MenuItemEntity
@@ -12,13 +14,19 @@ import com.example.data.local.entity.StallEntity
 import com.example.data.local.entity.StallMenuPriceEntity
 import com.example.data.preferences.AppThemeMode
 import com.example.data.preferences.UserPreferences
-import com.example.data.repository.AppRepository
+import com.example.data.repository.FirestoreAppRepository
 import com.example.model.AppLanguage
 import com.example.model.AppStrings
+import com.example.model.BusinessProfile
 import com.example.model.DepositWithDetails
 import com.example.model.TranslationHelper
 import com.example.util.AppConfig
 import com.example.util.FormatUtils
+import com.example.util.OperationType
+import com.example.util.handleFirestoreError
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -26,7 +34,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -41,20 +51,22 @@ enum class ScreenDestination {
     ATUR_HARGA,
     PENGATURAN,
     TENTANG,
+    TUTORIAL,
     DETAIL_TRANSAKSI
 }
 
-class MainViewModel(application: Application) : AndroidViewModel(application) {
-
-    private val preferences = UserPreferences(application)
-    private val database = AppDatabase.getDatabase(application, viewModelScope)
-    private val repository = AppRepository(database.appDao())
+class MainViewModel(
+    private val appContext: Context,
+    val userId: String,
+    private val repository: FirestoreAppRepository,
+    private val preferences: UserPreferences
+) : ViewModel() {
 
     val language: StateFlow<AppLanguage> = preferences.language
     val themeMode: StateFlow<AppThemeMode> = preferences.themeMode
     val lastBackupTime: StateFlow<Long> = preferences.lastBackupTime
 
-    private val _currentScreen = MutableStateFlow(ScreenDestination.SPLASH)
+    private val _currentScreen = MutableStateFlow(ScreenDestination.BERANDA)
     val currentScreen: StateFlow<ScreenDestination> = _currentScreen.asStateFlow()
 
     private val _selectedDate = MutableStateFlow(FormatUtils.getTodayDateIso())
@@ -69,26 +81,50 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _userMessage = MutableSharedFlow<String>()
     val userMessage: SharedFlow<String> = _userMessage.asSharedFlow()
 
-    // Stalls
+    private fun <T> Flow<T>.safeFirestoreStream(path: String, fallback: T): Flow<T> {
+        return catch { error ->
+            val firestoreError = generateSequence(error) { it.cause }
+                .filterIsInstance<FirebaseFirestoreException>()
+                .firstOrNull()
+            if (error is CancellationException && firestoreError == null) throw error
+            val ex = (firestoreError ?: error as? Exception) ?: RuntimeException(error)
+            handleFirestoreError(ex, OperationType.LIST, path)
+            emit(fallback)
+        }
+    }
+
+    // Cloud-synced business profile per account
+    val businessProfile: StateFlow<BusinessProfile> = repository.userProfile
+        .map { doc -> doc?.toBusinessProfile() ?: preferences.businessProfile.value }
+        .safeFirestoreStream("users/$userId", preferences.businessProfile.value)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), preferences.businessProfile.value)
+
+    // Stalls (user-scoped in Firestore)
     val allStalls: StateFlow<List<StallEntity>> = repository.allStalls
+        .safeFirestoreStream("users/$userId/stalls", emptyList())
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val activeStalls: StateFlow<List<StallEntity>> = repository.activeStalls
+        .safeFirestoreStream("users/$userId/stalls", emptyList())
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Stall prices
+    // Stall prices (user-scoped in Firestore)
     val allStallPrices: StateFlow<List<StallMenuPriceEntity>> = repository.allStallPrices
+        .safeFirestoreStream("users/$userId/stall_prices", emptyList())
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Menu catalogs
+    // Menu catalogs (user-scoped in Firestore)
     val allMenuItems: StateFlow<List<MenuItemEntity>> = repository.allMenuItems
+        .safeFirestoreStream("users/$userId/menus", emptyList())
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val activeMenuItems: StateFlow<List<MenuItemEntity>> = repository.activeMenuItems
+        .safeFirestoreStream("users/$userId/menus", emptyList())
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // All deposits with reactive details
+    // All deposits with reactive details (user-scoped in Firestore)
     val allDeposits: StateFlow<List<DepositWithDetails>> = repository.allDeposits
+        .safeFirestoreStream("users/$userId/deposits", emptyList())
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Filtered deposits for the selected date on Beranda
@@ -109,16 +145,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val trialMinutesElapsed: StateFlow<Long> = _trialMinutesElapsed.asStateFlow()
 
     fun checkTrialStatus() {
-        AppConfig.initTrialTracking(getApplication())
-        val elapsed = AppConfig.getElapsedMinutes(getApplication())
+        AppConfig.initTrialTracking(appContext)
+        val elapsed = AppConfig.getElapsedMinutes(appContext)
         _trialMinutesElapsed.value = elapsed
-        _isTrialExpired.value = AppConfig.isTrialExpired(getApplication())
+        _isTrialExpired.value = AppConfig.isTrialExpired(appContext)
     }
 
     init {
         checkTrialStatus()
         viewModelScope.launch {
-            repository.ensureInitialData()
+            repository.ensureInitialSampleDataSeeded()
         }
     }
 
@@ -156,6 +192,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         preferences.setThemeMode(mode)
     }
 
+    fun updateBusinessProfile(
+        name: String,
+        tagline: String,
+        iconKey: String,
+        colorKey: String
+    ) {
+        val updated = BusinessProfile(
+            name = name.trim().ifEmpty { BusinessProfile.DEFAULT_NAME },
+            tagline = tagline.trim(),
+            iconKey = iconKey,
+            colorKey = colorKey
+        )
+        preferences.saveBusinessProfile(updated)
+        viewModelScope.launch {
+            repository.updateBusinessProfile(updated)
+                .onSuccess { _userMessage.emit(strings.profilBerhasilDisimpan) }
+                .onFailure { _userMessage.emit(it.message ?: "Gagal menyimpan profil usaha") }
+        }
+    }
+
     // === Stall (Lapak) Operations ===
     fun addStall(
         name: String,
@@ -167,7 +223,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             if (name.isBlank()) return@launch
             if (isTrial && allStalls.value.size >= AppConfig.TRIAL_MAX_STALLS) {
-                _userMessage.emit("Batas Trial: Maksimal 2 Lapak. Hubungi ${AppConfig.DEVELOPER_EMAIL} untuk Full Version.")
+                _userMessage.emit(String.format(strings.msgTrialMaxLapakTemplate, AppConfig.DEVELOPER_EMAIL))
                 return@launch
             }
             val stall = StallEntity(
@@ -177,20 +233,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 photoUri = photoUri,
                 isActive = true
             )
-            val newId = repository.insertStall(stall)
-            // Pre-seed default prices for active menu items from their base price
-            activeMenuItems.value.forEach { m ->
-                repository.setStallPrice(newId, m.id, m.price)
-            }
-            _userMessage.emit("Lapak ${stall.name} berhasil ditambahkan")
-            onCreated?.invoke(newId)
+            repository.insertStall(stall)
+                .onSuccess { newId ->
+                    activeMenuItems.value.forEach { m ->
+                        repository.setStallPrice(newId, m.id, m.price)
+                    }
+                    _userMessage.emit(String.format(strings.msgLapakDitambahkan, stall.name))
+                    onCreated?.invoke(newId)
+                }
+                .onFailure { err ->
+                    _userMessage.emit(err.message ?: "Gagal menambahkan lapak")
+                }
         }
     }
 
     fun updateStall(stall: StallEntity) {
         viewModelScope.launch {
             repository.updateStall(stall)
-            _userMessage.emit("Lapak ${stall.name} berhasil diperbarui")
+                .onSuccess { _userMessage.emit(String.format(strings.msgLapakDiperbarui, stall.name)) }
+                .onFailure { _userMessage.emit(it.message ?: "Gagal memperbarui lapak") }
         }
     }
 
@@ -199,7 +260,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val existing = allStalls.value.find { it.id == id } ?: return@launch
             val updated = existing.copy(name = newName.trim(), photoUri = newPhotoUri)
             repository.updateStall(updated)
-            _userMessage.emit("Lapak ${updated.name} berhasil diperbarui")
+                .onSuccess { _userMessage.emit(String.format(strings.msgLapakDiperbarui, updated.name)) }
+                .onFailure { _userMessage.emit(it.message ?: "Gagal memperbarui lapak") }
         }
     }
 
@@ -212,7 +274,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteStall(id: Long) {
         viewModelScope.launch {
             repository.deleteStall(id)
-            _userMessage.emit("Lapak dihapus")
+                .onSuccess { _userMessage.emit(strings.msgLapakDihapus) }
+                .onFailure { _userMessage.emit(it.message ?: "Gagal menghapus lapak") }
         }
     }
 
@@ -220,7 +283,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setStallPrice(stallId: Long, menuId: Long, price: Double) {
         viewModelScope.launch {
             repository.setStallPrice(stallId, menuId, price)
-            _userMessage.emit("Harga berhasil disimpan")
+                .onSuccess { _userMessage.emit(strings.msgHargaDisimpan) }
+                .onFailure { _userMessage.emit(it.message ?: "Gagal menyimpan harga") }
         }
     }
 
@@ -248,7 +312,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             if (!isHoliday) {
-                // Check if any item has price <= 0
                 val invalidPrice = items.find { it.quantitySent > 0 && it.priceSnapshot <= 0 }
                 if (invalidPrice != null) {
                     _userMessage.emit(strings.hargaBelumDitentukan)
@@ -260,28 +323,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val deposit = DepositEntity(
                 date = date,
                 stallId = stallId,
-                stallName = stallName.trim(), // Snapshot of stall name
+                stallName = stallName.trim(),
                 notes = notes.trim(),
                 isHoliday = isHoliday
             )
             repository.createDeposit(deposit, validItems)
-            if (isHoliday) {
-                _userMessage.emit("Status lapak libur berhasil dicatat")
-            } else {
-                _userMessage.emit(strings.setoranBerhasilDisimpan)
-            }
-            onSuccess()
+                .onSuccess {
+                    if (isHoliday) {
+                        _userMessage.emit(strings.statusLiburBerhasilDicatat)
+                    } else {
+                        _userMessage.emit(strings.setoranBerhasilDisimpan)
+                    }
+                    onSuccess()
+                }
+                .onFailure { err ->
+                    _userMessage.emit(err.message ?: "Gagal menyimpan setoran")
+                }
         }
     }
 
     fun deleteDeposit(depositId: Long) {
         viewModelScope.launch {
             repository.deleteDeposit(depositId)
-            if (_selectedDepositForDetail.value?.deposit?.id == depositId) {
-                _selectedDepositForDetail.value = null
-                _currentScreen.value = ScreenDestination.RIWAYAT
-            }
-            _userMessage.emit("Setoran berhasil dihapus")
+                .onSuccess {
+                    if (_selectedDepositForDetail.value?.deposit?.id == depositId) {
+                        _selectedDepositForDetail.value = null
+                        _currentScreen.value = ScreenDestination.RIWAYAT
+                    }
+                    _userMessage.emit(strings.setoranBerhasilDihapus)
+                }
+                .onFailure { err ->
+                    _userMessage.emit(err.message ?: "Gagal menghapus setoran")
+                }
         }
     }
 
@@ -299,12 +372,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             val markedItems = items.map { it.copy(hasRecordedSale = true) }
             repository.updateSalesResult(markedItems)
-            _userMessage.emit(strings.penjualanBerhasilDisimpan)
-            _selectedDepositForSales.value?.deposit?.id?.let { depId ->
-                val updated = repository.getDepositById(depId)
-                _selectedDepositForDetail.value = updated
-            }
-            onSuccess()
+                .onSuccess {
+                    _userMessage.emit(strings.penjualanBerhasilDisimpan)
+                    _selectedDepositForSales.value?.deposit?.id?.let { depId ->
+                        val updated = repository.getDepositById(depId)
+                        _selectedDepositForDetail.value = updated
+                    }
+                    onSuccess()
+                }
+                .onFailure { err ->
+                    _userMessage.emit(err.message ?: "Gagal menyimpan hasil penjualan")
+                }
         }
     }
 
@@ -327,18 +405,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 notes = notes.trim()
             )
             repository.addPayment(payment)
-            _userMessage.emit(strings.pembayaranBerhasilDisimpan)
-            val updated = repository.getDepositById(depositId)
-            _selectedDepositForDetail.value = updated
-            onSuccess()
+                .onSuccess {
+                    _userMessage.emit(strings.pembayaranBerhasilDisimpan)
+                    val updated = repository.getDepositById(depositId)
+                    _selectedDepositForDetail.value = updated
+                    onSuccess()
+                }
+                .onFailure { err ->
+                    _userMessage.emit(err.message ?: "Gagal menyimpan pembayaran")
+                }
         }
     }
 
     fun deletePayment(paymentId: Long, depositId: Long) {
         viewModelScope.launch {
             repository.deletePayment(paymentId)
-            val updated = repository.getDepositById(depositId)
-            _selectedDepositForDetail.value = updated
+                .onSuccess {
+                    val updated = repository.getDepositById(depositId)
+                    _selectedDepositForDetail.value = updated
+                }
         }
     }
 
@@ -358,7 +443,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             if (name.isBlank()) return@launch
             if (isTrial && allMenuItems.value.size >= AppConfig.TRIAL_MAX_PRODUCTS) {
-                _userMessage.emit("Batas Trial: Maksimal 2 Produk. Hubungi ${AppConfig.DEVELOPER_EMAIL} untuk Full Version.")
+                _userMessage.emit(String.format(strings.msgTrialMaxProdukTemplate, AppConfig.DEVELOPER_EMAIL))
                 return@launch
             }
             val item = MenuItemEntity(
@@ -369,20 +454,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 photoUri = photoUri,
                 isActive = true
             )
-            val newMenuId = repository.insertMenuItem(item)
-            stallPrices.forEach { (stallId, p) ->
-                if (p > 0) {
-                    repository.setStallPrice(stallId, newMenuId, p)
+            repository.insertMenuItem(item)
+                .onSuccess { newMenuId ->
+                    stallPrices.forEach { (stallId, p) ->
+                        if (p > 0) {
+                            repository.setStallPrice(stallId, newMenuId, p)
+                        }
+                    }
+                    _userMessage.emit(String.format(strings.msgMenuDitambahkan, item.name))
                 }
-            }
-            _userMessage.emit("Menu ${item.name} berhasil ditambahkan")
+                .onFailure { err ->
+                    _userMessage.emit(err.message ?: "Gagal menambahkan menu")
+                }
         }
     }
 
     fun updateMenuItem(item: MenuItemEntity) {
         viewModelScope.launch {
             repository.updateMenuItem(item)
-            _userMessage.emit("Menu ${item.name} berhasil diperbarui")
+                .onSuccess { _userMessage.emit(String.format(strings.msgMenuDiperbarui, item.name)) }
+                .onFailure { _userMessage.emit(it.message ?: "Gagal memperbarui menu") }
         }
     }
 
@@ -392,12 +483,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ) {
         viewModelScope.launch {
             repository.updateMenuItem(item)
-            stallPrices.forEach { (stallId, p) ->
-                if (p > 0) {
-                    repository.setStallPrice(stallId, item.id, p)
+                .onSuccess {
+                    stallPrices.forEach { (stallId, p) ->
+                        if (p > 0) {
+                            repository.setStallPrice(stallId, item.id, p)
+                        }
+                    }
+                    _userMessage.emit(String.format(strings.msgMenuDiperbarui, item.name))
                 }
-            }
-            _userMessage.emit("Menu ${item.name} berhasil diperbarui")
+                .onFailure { _userMessage.emit(it.message ?: "Gagal memperbarui menu") }
         }
     }
 
@@ -410,7 +504,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteMenuItem(id: Long) {
         viewModelScope.launch {
             repository.deleteMenuItem(id)
-            _userMessage.emit("Menu dihapus")
+                .onSuccess { _userMessage.emit(strings.msgMenuDihapus) }
+                .onFailure { _userMessage.emit(it.message ?: "Gagal menghapus menu") }
         }
     }
 
@@ -422,7 +517,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun recordBackupSuccess() {
         preferences.setLastBackupTime(System.currentTimeMillis())
         viewModelScope.launch {
-            _userMessage.emit("Backup data berhasil disimpan")
+            _userMessage.emit(strings.msgBackupDisimpan)
         }
     }
 
@@ -430,11 +525,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val success = repository.restoreFromBackupJson(jsonString)
             if (success) {
-                _userMessage.emit("Data berhasil dipulihkan dari backup")
+                _userMessage.emit(strings.msgRestoreBerhasil)
             } else {
-                _userMessage.emit("Gagal memulihkan data: Format file tidak valid")
+                _userMessage.emit(strings.msgRestoreGagal)
             }
             onComplete(success)
+        }
+    }
+
+    companion object {
+        fun provideFactory(context: Context, userId: String): ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val appCtx = context.applicationContext
+                MainViewModel(
+                    appContext = appCtx,
+                    userId = userId,
+                    repository = FirestoreAppRepository(appCtx, userId),
+                    preferences = UserPreferences(appCtx)
+                )
+            }
         }
     }
 }

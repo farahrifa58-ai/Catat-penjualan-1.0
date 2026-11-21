@@ -10,6 +10,7 @@ object AppConfig {
     var IS_TRIAL: Boolean = false
 
     const val DEVELOPER_EMAIL: String = "rendykurniawan0311@gmail.com"
+    const val ADMIN_WHATSAPP_NUMBER: String = "6281234567890"
     const val TRIAL_LIMIT_MINUTES: Long = 30 // 30 Menit batas trial
     const val TRIAL_MAX_STALLS: Int = 2     // Maksimal 2 lapak untuk trial
     const val TRIAL_MAX_PRODUCTS: Int = 2   // Maksimal 2 produk/menu untuk trial

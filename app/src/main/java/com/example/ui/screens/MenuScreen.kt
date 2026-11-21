@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,13 +44,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -77,6 +78,17 @@ import coil.compose.AsyncImage
 import com.example.data.local.entity.MenuItemEntity
 import com.example.data.local.entity.StallEntity
 import com.example.data.local.entity.StallMenuPriceEntity
+import com.example.model.AppLanguage
+import com.example.model.LucideUtensilsCrossedIcon
+import com.example.model.TranslationHelper
+import com.example.ui.components.ActiveCornerCheckBadge
+import com.example.ui.components.ModernIcons
+import com.example.ui.components.ModernPrimaryFab
+import com.example.ui.components.PastelIconContainer
+import com.example.ui.components.SoftDeleteButton
+import com.example.ui.components.SoftEditButton
+import com.example.ui.theme.MintSelectionDark
+import com.example.ui.theme.MintSelectionLight
 import com.example.ui.theme.StatusGreen
 import com.example.ui.viewmodel.MainViewModel
 import com.example.util.FormatUtils
@@ -88,7 +100,9 @@ fun MenuScreen(
     viewModel: MainViewModel,
     modifier: Modifier = Modifier
 ) {
-    val strings = viewModel.strings
+    val language by viewModel.language.collectAsStateWithLifecycle()
+    val strings = TranslationHelper.get(language)
+    val isEnglish = language == AppLanguage.ENGLISH
     val menuItems by viewModel.allMenuItems.collectAsStateWithLifecycle()
     val activeMenus by viewModel.activeMenuItems.collectAsStateWithLifecycle()
     val stalls by viewModel.allStalls.collectAsStateWithLifecycle()
@@ -115,9 +129,10 @@ fun MenuScreen(
 
     Scaffold(
         floatingActionButton = {
-            // ONLY ONE BUTTON AT THE BOTTOM, as requested by the user!
             if (selectedFeatureTab == 0) {
-                ExtendedFloatingActionButton(
+                ModernPrimaryFab(
+                    text = strings.tambahMenuPendek,
+                    icon = ModernIcons.Plus,
                     onClick = {
                         if (viewModel.isTrial && menuItems.size >= com.example.util.AppConfig.TRIAL_MAX_PRODUCTS) {
                             showTrialLimitAlert = "menu"
@@ -126,14 +141,12 @@ fun MenuScreen(
                             showAddEditMenuDialog = true
                         }
                     },
-                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    text = { Text("Tambah Menu", fontWeight = FontWeight.Bold) },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.testTag("menu_fab_add")
                 )
             } else {
-                ExtendedFloatingActionButton(
+                ModernPrimaryFab(
+                    text = strings.tambahLapakPendek,
+                    icon = ModernIcons.Plus,
                     onClick = {
                         if (viewModel.isTrial && stalls.size >= com.example.util.AppConfig.TRIAL_MAX_STALLS) {
                             showTrialLimitAlert = "stall"
@@ -142,98 +155,122 @@ fun MenuScreen(
                             showAddEditStallDialog = true
                         }
                     },
-                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
-                    text = { Text("Tambah Lapak", fontWeight = FontWeight.Bold) },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.testTag("stall_fab_add")
                 )
             }
         },
         modifier = modifier
     ) { innerPadding ->
+        val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+        val mintSelectedBg = if (isDark) MintSelectionDark else MintSelectionLight
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // === TWO BUTTON SWITCH BAR: [🍽️ DAFTAR MENU] | [🏪 DAFTAR LAPAK] ===
-            Card(
-                shape = RoundedCornerShape(0.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            // === TWO BUTTON SWITCH BAR: [DAFTAR MENU] | [DAFTAR LAPAK] ===
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 2.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Button 1: Daftar Menu
-                    Button(
-                        onClick = { selectedFeatureTab = 0 },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = if (selectedFeatureTab == 0) {
-                            ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
+                    // Tab 1: Daftar Menu
+                    val isMenuSelected = selectedFeatureTab == 0
+                    Box(modifier = Modifier.weight(1f)) {
+                        Surface(
+                            onClick = { selectedFeatureTab = 0 },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isMenuSelected) mintSelectedBg else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = BorderStroke(
+                                width = if (isMenuSelected) 1.5.dp else 1.dp,
+                                color = if (isMenuSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("btn_tab_daftar_menu")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isMenuSelected) ModernIcons.BookOpenDuotone else ModernIcons.BookOpenOutline,
+                                    contentDescription = null,
+                                    tint = if (isMenuSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = strings.tabDaftarMenu,
+                                    fontWeight = if (isMenuSelected) FontWeight.Bold else FontWeight.Medium,
+                                    fontSize = 13.sp,
+                                    color = if (isMenuSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        if (isMenuSelected) {
+                            ActiveCornerCheckBadge(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 4.dp, end = 4.dp)
                             )
-                        } else {
-                            ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        contentPadding = PaddingValues(vertical = 10.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("btn_tab_daftar_menu")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.RestaurantMenu,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Daftar Menu",
-                            fontWeight = if (selectedFeatureTab == 0) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 14.sp
-                        )
+                        }
                     }
 
-                    // Button 2: Daftar Lapak
-                    Button(
-                        onClick = { selectedFeatureTab = 1 },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = if (selectedFeatureTab == 1) {
-                            ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
+                    // Tab 2: Daftar Lapak
+                    val isStallSelected = selectedFeatureTab == 1
+                    Box(modifier = Modifier.weight(1f)) {
+                        Surface(
+                            onClick = { selectedFeatureTab = 1 },
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isStallSelected) mintSelectedBg else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = BorderStroke(
+                                width = if (isStallSelected) 1.5.dp else 1.dp,
+                                color = if (isStallSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("btn_tab_daftar_lapak")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = ModernIcons.Store,
+                                    contentDescription = null,
+                                    tint = if (isStallSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = strings.tabDaftarLapak,
+                                    fontWeight = if (isStallSelected) FontWeight.Bold else FontWeight.Medium,
+                                    fontSize = 13.sp,
+                                    color = if (isStallSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        if (isStallSelected) {
+                            ActiveCornerCheckBadge(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 4.dp, end = 4.dp)
                             )
-                        } else {
-                            ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        contentPadding = PaddingValues(vertical = 10.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("btn_tab_daftar_lapak")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Storefront,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Daftar Lapak",
-                            fontWeight = if (selectedFeatureTab == 1) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 14.sp
-                        )
+                        }
                     }
                 }
             }
@@ -259,13 +296,13 @@ fun MenuScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Menu Makanan",
+                                    text = strings.menuMakananJudul,
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onBackground
                                 )
                                 Text(
-                                    text = "${menuItems.size} jenis menu terdaftar",
+                                    text = strings.jenisMenuTerdaftarTemplate.format(menuItems.size),
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -274,15 +311,15 @@ fun MenuScreen(
                                 onClick = { showMenuInfoDialog = true },
                                 modifier = Modifier
                                     .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
                                     .testTag("btn_info_menu")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Info,
-                                    contentDescription = "Informasi Menu",
+                                    imageVector = ModernIcons.InfoCircle,
+                                    contentDescription = strings.informasiMenu,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
                         }
@@ -291,8 +328,9 @@ fun MenuScreen(
                     if (menuItems.isEmpty()) {
                         item {
                             Card(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(18.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
                                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)
                             ) {
@@ -301,30 +339,23 @@ fun MenuScreen(
                                     verticalArrangement = Arrangement.Center,
                                     modifier = Modifier.fillMaxWidth().padding(32.dp)
                                 ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .size(64.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Fastfood,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(32.dp)
-                                        )
-                                    }
+                                    PastelIconContainer(
+                                        icon = ModernIcons.BookOpenOutline,
+                                        accentColor = MaterialTheme.colorScheme.primary,
+                                        size = 64.dp,
+                                        iconSize = 30.dp,
+                                        cornerRadius = 18.dp
+                                    )
                                     Spacer(modifier = Modifier.height(14.dp))
                                     Text(
-                                        text = "Belum Ada Menu Makanan",
+                                        text = strings.belumAdaMenuMakanan,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 16.sp,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
-                                        text = "Silakan klik tombol '+ Tambah Menu' di bawah untuk menambahkan menu makanan Anda.",
+                                        text = strings.belumAdaMenuMakananDesc,
                                         fontSize = 13.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -333,14 +364,15 @@ fun MenuScreen(
                             }
                         }
                     } else {
-                        // Food cards (spacious, clean layout, no cramped text columns!)
+                        // Food cards (spacious, clean layout, pastel icon container, soft edit/delete buttons)
                         items(menuItems, key = { "menu_${it.id}" }) { item ->
                             val menuStallPrices = allPrices.filter { it.menuId == item.id }
 
                             Card(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(18.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("menu_item_${item.id}")
@@ -351,93 +383,72 @@ fun MenuScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        // Photo / Icon
-                                        if (!item.photoUri.isNullOrBlank() && File(item.photoUri).exists()) {
+                                        // Photo / Pastel Gradient Icon Container
+                                        val menuPhotoModel = ImageStorageHelper.resolvePhotoModel(item.photoUri)
+                                        if (menuPhotoModel != null) {
                                             AsyncImage(
-                                                model = File(item.photoUri),
+                                                model = menuPhotoModel,
                                                 contentDescription = item.name,
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier
                                                     .size(48.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
+                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), RoundedCornerShape(14.dp))
                                             )
                                         } else {
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier
-                                                    .size(48.dp)
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .background(
-                                                        if (item.isActive) MaterialTheme.colorScheme.primaryContainer
-                                                        else MaterialTheme.colorScheme.surfaceVariant
-                                                    )
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Fastfood,
-                                                    contentDescription = null,
-                                                    tint = if (item.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                                    modifier = Modifier.size(24.dp)
-                                                )
-                                            }
+                                            PastelIconContainer(
+                                                icon = LucideUtensilsCrossedIcon,
+                                                accentColor = if (item.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                                size = 48.dp,
+                                                iconSize = 22.dp,
+                                                cornerRadius = 14.dp
+                                            )
                                         }
 
-                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Spacer(modifier = Modifier.width(12.dp))
 
                                         // Food Name
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = item.name,
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = 16.sp,
+                                                fontSize = 15.sp,
                                                 color = if (item.isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
                                             )
                                             Text(
-                                                text = if (item.isActive) "Menu Aktif" else "Nonaktif",
+                                                text = if (item.isActive) strings.menuAktif else strings.nonaktif,
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Medium,
                                                 color = if (item.isActive) StatusGreen else MaterialTheme.colorScheme.outline
                                             )
                                         }
 
-                                        // Controls: Switch, Edit, Delete
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                        // Controls: Switch, Soft Edit, Soft Delete
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
                                             Switch(
                                                 checked = item.isActive,
                                                 onCheckedChange = { viewModel.toggleMenuItemActive(item) },
                                                 colors = SwitchDefaults.colors(
                                                     checkedThumbColor = MaterialTheme.colorScheme.primary,
                                                     checkedTrackColor = MaterialTheme.colorScheme.primaryContainer
-                                                ),
-                                                modifier = Modifier.padding(end = 4.dp)
+                                                )
                                             )
 
-                                            IconButton(
+                                            SoftEditButton(
                                                 onClick = {
                                                     editingMenuItem = item
                                                     showAddEditMenuDialog = true
                                                 },
-                                                modifier = Modifier.size(34.dp)
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.Edit,
-                                                    contentDescription = strings.editMenu,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
+                                                contentDescription = strings.editMenu
+                                            )
 
-                                            IconButton(
+                                            SoftDeleteButton(
                                                 onClick = { menuItemToDelete = item },
-                                                modifier = Modifier.size(34.dp)
-                                            ) {
-                                                Icon(
-                                                    Icons.Default.Delete,
-                                                    contentDescription = strings.hapusMenu,
-                                                    tint = MaterialTheme.colorScheme.error,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
+                                                contentDescription = strings.hapusMenu
+                                            )
                                         }
                                     }
 
@@ -456,7 +467,7 @@ fun MenuScreen(
                                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                                         ) {
                                             Column {
-                                                Text(text = "Satuan", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(text = strings.satuan, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 Text(text = item.unit, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                             }
                                         }
@@ -469,7 +480,7 @@ fun MenuScreen(
                                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                                         ) {
                                             Column {
-                                                Text(text = "HPP (Modal)", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(text = strings.hppModal, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 Text(text = FormatUtils.formatRupiah(item.hpp), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                             }
                                         }
@@ -482,7 +493,7 @@ fun MenuScreen(
                                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                                         ) {
                                             Column {
-                                                Text(text = "Harga Standar", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                                                Text(text = strings.hargaStandar, fontSize = 10.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                                                 Text(
                                                     text = FormatUtils.formatRupiah(item.price),
                                                     fontWeight = FontWeight.Bold,
@@ -504,20 +515,20 @@ fun MenuScreen(
                                     ) {
                                         if (menuStallPrices.isEmpty()) {
                                             Text(
-                                                text = "Harga standar (${FormatUtils.formatRupiah(item.price)}) berlaku di semua lapak.",
+                                                text = strings.hargaStandarBerlakuTemplate.format(FormatUtils.formatRupiah(item.price)),
                                                 fontSize = 11.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         } else {
                                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                                 Text(
-                                                    text = "Harga Khusus di Lapak:",
+                                                    text = strings.hargaKhususDiLapakLabel,
                                                     fontSize = 11.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.primary
                                                 )
                                                 val priceBadges = menuStallPrices.map { sp ->
-                                                    val sName = stalls.find { it.id == sp.stallId }?.name ?: "Lapak"
+                                                    val sName = stalls.find { it.id == sp.stallId }?.name ?: strings.lapakUnit
                                                     "$sName: ${FormatUtils.formatRupiah(sp.price)}"
                                                 }.joinToString("  •  ")
                                                 Text(
@@ -554,13 +565,13 @@ fun MenuScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Daftar Lapak & Harga",
+                                    text = strings.daftarLapakDanHarga,
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onBackground
                                 )
                                 Text(
-                                    text = "${stalls.size} lapak terdaftar",
+                                    text = strings.lapakTerdaftarTemplate.format(stalls.size),
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -569,15 +580,15 @@ fun MenuScreen(
                                 onClick = { showStallInfoDialog = true },
                                 modifier = Modifier
                                     .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
                                     .testTag("btn_info_stall")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Info,
-                                    contentDescription = "Informasi Harga Lapak",
+                                    imageVector = ModernIcons.InfoCircle,
+                                    contentDescription = strings.informasiHargaLapak,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(19.dp)
                                 )
                             }
                         }
@@ -586,8 +597,9 @@ fun MenuScreen(
                     if (stalls.isEmpty()) {
                         item {
                             Card(
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(18.dp),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
                                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)
                             ) {
@@ -596,30 +608,23 @@ fun MenuScreen(
                                     verticalArrangement = Arrangement.Center,
                                     modifier = Modifier.fillMaxWidth().padding(32.dp)
                                 ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .size(64.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Storefront,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(32.dp)
-                                        )
-                                    }
+                                    PastelIconContainer(
+                                        icon = ModernIcons.Store,
+                                        accentColor = MaterialTheme.colorScheme.primary,
+                                        size = 64.dp,
+                                        iconSize = 30.dp,
+                                        cornerRadius = 18.dp
+                                    )
                                     Spacer(modifier = Modifier.height(14.dp))
                                     Text(
-                                        text = "Belum Ada Lapak Terdaftar",
+                                        text = strings.belumAdaLapakTerdaftarJudul,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 16.sp,
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(
-                                        text = "Klik tombol '+ Tambah Lapak' di bawah untuk membuat lapak jualan pertama Anda.",
+                                        text = strings.belumAdaLapakTerdaftarDesc,
                                         fontSize = 13.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -699,12 +704,16 @@ fun MenuScreen(
     // Dialog: Trial Limit Reached (Max 2 lapak / 2 produk)
     showTrialLimitAlert?.let { alertType ->
         val isStall = alertType == "stall"
-        val limitName = if (isStall) "2 Lapak" else "2 Produk"
+        val limitName = if (isStall) {
+            if (isEnglish) "2 Stalls" else "2 Lapak"
+        } else {
+            if (isEnglish) "2 Products" else "2 Produk"
+        }
         AlertDialog(
             onDismissRequest = { showTrialLimitAlert = null },
             title = {
                 Text(
-                    text = "Batas Versi Trial ($limitName)",
+                    text = strings.trialLimitTitleTemplate.format(limitName),
                     fontWeight = FontWeight.Bold,
                     fontSize = 18.sp,
                     color = MaterialTheme.colorScheme.onSurface
@@ -713,7 +722,7 @@ fun MenuScreen(
             text = {
                 Column {
                     Text(
-                        text = "Versi Trial dibatasi maksimal $limitName. Untuk menambah tanpa batas dan membuka akses permanen, silakan upgrade ke Full Version dengan menghubungi pengembang:",
+                        text = strings.trialLimitDescTemplate.format(limitName),
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -734,17 +743,17 @@ fun MenuScreen(
                             putExtra(Intent.EXTRA_SUBJECT, "Upgrade Catat Jualan - Full Version")
                         }
                         try {
-                            context.startActivity(Intent.createChooser(intent, "Kirim Email..."))
+                            context.startActivity(Intent.createChooser(intent, strings.kirimEmailVia))
                         } catch (_: Exception) {}
                         showTrialLimitAlert = null
                     }
                 ) {
-                    Text("Hubungi via Email")
+                    Text(strings.hubungiViaEmail)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showTrialLimitAlert = null }) {
-                    Text("Tutup")
+                    Text(strings.tutup)
                 }
             }
         )
@@ -840,7 +849,7 @@ fun MenuScreen(
             onDismissRequest = { showMenuInfoDialog = false },
             icon = {
                 Icon(
-                    imageVector = Icons.Default.Info,
+                    imageVector = ModernIcons.InfoCircle,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(28.dp)
@@ -848,21 +857,21 @@ fun MenuScreen(
             },
             title = {
                 Text(
-                    text = "Informasi Menu",
+                    text = strings.informasiMenu,
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp
                 )
             },
             text = {
                 Text(
-                    text = "Setiap menu dapat ditambahkan foto, HPP (modal), harga standar, serta harga jual khusus untuk masing-masing lapak.",
+                    text = strings.informasiMenuDesc,
                     fontSize = 13.sp,
                     lineHeight = 18.sp
                 )
             },
             confirmButton = {
                 Button(onClick = { showMenuInfoDialog = false }) {
-                    Text("Tutup")
+                    Text(strings.tutup)
                 }
             }
         )
@@ -874,7 +883,7 @@ fun MenuScreen(
             onDismissRequest = { showStallInfoDialog = false },
             icon = {
                 Icon(
-                    imageVector = Icons.Default.Info,
+                    imageVector = ModernIcons.InfoCircle,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(28.dp)
@@ -882,21 +891,21 @@ fun MenuScreen(
             },
             title = {
                 Text(
-                    text = "Informasi Harga Lapak",
+                    text = strings.informasiHargaLapak,
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp
                 )
             },
             text = {
                 Text(
-                    text = "Atur harga jual produk untuk setiap lapak di bawah ini. Saat Anda memilih lapak di Setoran, harga jual produk akan otomatis mengikuti harga lapak yang sudah diatur di sini.",
+                    text = strings.informasiHargaLapakDesc,
                     fontSize = 13.sp,
                     lineHeight = 18.sp
                 )
             },
             confirmButton = {
                 Button(onClick = { showStallInfoDialog = false }) {
-                    Text("Tutup")
+                    Text(strings.tutup)
                 }
             }
         )
@@ -919,9 +928,10 @@ fun StallWithMenuPricesCard(
     onSavePrice: (menuId: Long, newPrice: Double) -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("stall_full_card_${stall.id}")
@@ -932,34 +942,25 @@ fun StallWithMenuPricesCard(
                 verticalAlignment = Alignment.Top,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                if (!stall.photoUri.isNullOrBlank() && File(stall.photoUri).exists()) {
+                val stallPhotoModel = ImageStorageHelper.resolvePhotoModel(stall.photoUri)
+                if (stallPhotoModel != null) {
                     AsyncImage(
-                        model = File(stall.photoUri),
+                        model = stallPhotoModel,
                         contentDescription = stall.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(52.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), RoundedCornerShape(14.dp))
                     )
                 } else {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                if (stall.isActive) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surfaceVariant
-                            )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Storefront,
-                            contentDescription = null,
-                            tint = if (stall.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
+                    PastelIconContainer(
+                        icon = ModernIcons.Store,
+                        accentColor = if (stall.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        size = 52.dp,
+                        iconSize = 24.dp,
+                        cornerRadius = 14.dp
+                    )
                 }
 
                 Spacer(modifier = Modifier.width(12.dp))
@@ -1002,7 +1003,7 @@ fun StallWithMenuPricesCard(
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = if (stall.isActive) "Aktif" else "Nonaktif",
+                        text = if (stall.isActive) strings.aktif else strings.nonaktif,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (stall.isActive) StatusGreen else MaterialTheme.colorScheme.outline
@@ -1024,7 +1025,7 @@ fun StallWithMenuPricesCard(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Status Lapak:",
+                        text = strings.statusLapakLabel,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1040,29 +1041,20 @@ fun StallWithMenuPricesCard(
                     )
                 }
 
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OutlinedButton(
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    SoftEditButton(
                         onClick = onEditStall,
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier.height(32.dp)
-                    ) {
-                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Edit Lapak", fontSize = 11.sp)
-                    }
+                        contentDescription = strings.editLapak,
+                        label = strings.editLapak
+                    )
 
-                    IconButton(
+                    SoftDeleteButton(
                         onClick = onDeleteStall,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.Delete,
-                            contentDescription = strings.hapusLapak,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                        contentDescription = strings.hapusLapak
+                    )
                 }
             }
 
@@ -1080,14 +1072,14 @@ fun StallWithMenuPricesCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Harga Produk di Lapak ${stall.name}:",
+                        text = strings.hargaProdukDiLapakTemplate.format(stall.name),
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Harga di bawah otomatis digunakan saat setoran lapak ini",
+                        text = strings.hargaOtomatisSaatSetoran,
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1097,7 +1089,7 @@ fun StallWithMenuPricesCard(
 
                 if (activeMenus.isEmpty()) {
                     Text(
-                        text = "Belum ada menu makanan aktif. Tambahkan menu di tab Daftar Menu terlebih dahulu.",
+                        text = strings.belumAdaMenuAktifUntukLapak,
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1109,6 +1101,7 @@ fun StallWithMenuPricesCard(
                         ProductPriceRowInStall(
                             menu = menu,
                             savedPrice = currentPrice,
+                            strings = strings,
                             onSave = { newPrice ->
                                 onSavePrice(menu.id, newPrice)
                             }
@@ -1127,6 +1120,7 @@ fun StallWithMenuPricesCard(
 fun ProductPriceRowInStall(
     menu: MenuItemEntity,
     savedPrice: Double,
+    strings: com.example.model.AppStrings,
     onSave: (Double) -> Unit
 ) {
     var priceDigits by remember(savedPrice) {
@@ -1175,7 +1169,7 @@ fun ProductPriceRowInStall(
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
-                        text = "Laba: +${FormatUtils.formatRupiah(margin)}",
+                        text = "${strings.labaPrefix} +${FormatUtils.formatRupiah(margin)}",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (margin > 0) StatusGreen else MaterialTheme.colorScheme.onSurfaceVariant
@@ -1187,7 +1181,7 @@ fun ProductPriceRowInStall(
 
             // Baris 2: Informasi Modal (HPP) dan Satuan
             Text(
-                text = "Modal (HPP): ${FormatUtils.formatRupiah(menu.hpp)} / ${menu.unit}",
+                text = "${strings.modalHppPrefix} ${FormatUtils.formatRupiah(menu.hpp)} / ${menu.unit}",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1200,7 +1194,7 @@ fun ProductPriceRowInStall(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Harga:",
+                    text = strings.hargaPrefix,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -1259,12 +1253,12 @@ fun ProductPriceRowInStall(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Check,
-                        contentDescription = "Simpan",
+                        contentDescription = strings.simpan,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (isDirty) "Simpan" else "OK",
+                        text = if (isDirty) strings.simpan else "OK",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -1321,7 +1315,7 @@ fun AddEditStallFullDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = if (stall == null) "Tambah Lapak Baru" else "Edit Lapak",
+                text = if (stall == null) strings.tambahLapak else strings.editLapak,
                 fontWeight = FontWeight.Bold,
                 fontSize = 18.sp
             )
@@ -1343,10 +1337,11 @@ fun AddEditStallFullDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(10.dp)
                     ) {
-                        if (!stallPhotoUri.isNullOrBlank() && File(stallPhotoUri!!).exists()) {
+                        val dialogStallPhotoModel = ImageStorageHelper.resolvePhotoModel(stallPhotoUri)
+                        if (dialogStallPhotoModel != null) {
                             AsyncImage(
-                                model = File(stallPhotoUri!!),
-                                contentDescription = "Foto Lapak",
+                                model = dialogStallPhotoModel,
+                                contentDescription = strings.fotoLapakOpsional,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(56.dp)
@@ -1375,7 +1370,7 @@ fun AddEditStallFullDialog(
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Foto Lapak (Opsional)",
+                                text = strings.fotoLapakOpsional,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -1394,7 +1389,7 @@ fun AddEditStallFullDialog(
                                 ) {
                                     Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text(if (stallPhotoUri == null) "Pilih Foto" else "Ganti", fontSize = 12.sp)
+                                    Text(if (stallPhotoUri == null) strings.pilihFoto else strings.gantiFoto, fontSize = 12.sp)
                                 }
 
                                 if (stallPhotoUri != null) {
@@ -1404,7 +1399,7 @@ fun AddEditStallFullDialog(
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                         modifier = Modifier.height(34.dp)
                                     ) {
-                                        Text("Hapus", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                                        Text(strings.hapus, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                                     }
                                 }
                             }
@@ -1417,7 +1412,7 @@ fun AddEditStallFullDialog(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(strings.namaLapakLabel) },
-                    placeholder = { Text("Contoh: Tamba Rejo, Tugu Gajah") },
+                    placeholder = { Text(strings.contohLapakHint) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("dialog_stall_name_field")
                 )
@@ -1427,7 +1422,7 @@ fun AddEditStallFullDialog(
                     value = address,
                     onValueChange = { address = it },
                     label = { Text(strings.alamatLapak) },
-                    placeholder = { Text("Lokasi / Jalan lapak...") },
+                    placeholder = { Text(strings.lokasiJalanLapakHint) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("dialog_stall_address_field")
                 )
@@ -1436,8 +1431,8 @@ fun AddEditStallFullDialog(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Catatan Lapak (Opsional)") },
-                    placeholder = { Text("Nama penjaga, jam buka, dll...") },
+                    label = { Text(strings.catatanLapakOpsional) },
+                    placeholder = { Text(strings.catatanLapakHint) },
                     maxLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1446,7 +1441,7 @@ fun AddEditStallFullDialog(
                 if (activeMenus.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Atur Harga Jual Produk di Lapak Ini:",
+                        text = strings.aturHargaJualLapakIni,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.primary
@@ -1479,7 +1474,7 @@ fun AddEditStallFullDialog(
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "Standar: ${FormatUtils.formatRupiah(menu.price)}",
+                                        text = "${strings.standarPrefix} ${FormatUtils.formatRupiah(menu.price)}",
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1588,7 +1583,7 @@ fun AddEditMenuFullDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = if (item == null) "Tambah Menu Baru" else "Edit Menu Makanan",
+                text = if (item == null) strings.tambahMenu else strings.editMenuMakanan,
                 fontWeight = FontWeight.Bold,
                 fontSize = 18.sp
             )
@@ -1610,10 +1605,11 @@ fun AddEditMenuFullDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(10.dp)
                     ) {
-                        if (!menuPhotoUri.isNullOrBlank() && File(menuPhotoUri!!).exists()) {
+                        val dialogMenuPhotoModel = ImageStorageHelper.resolvePhotoModel(menuPhotoUri)
+                        if (dialogMenuPhotoModel != null) {
                             AsyncImage(
-                                model = File(menuPhotoUri!!),
-                                contentDescription = "Foto Menu",
+                                model = dialogMenuPhotoModel,
+                                contentDescription = strings.fotoMenuMakanan,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(64.dp)
@@ -1642,7 +1638,7 @@ fun AddEditMenuFullDialog(
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Foto Menu Makanan",
+                                text = strings.fotoMenuMakanan,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -1661,7 +1657,7 @@ fun AddEditMenuFullDialog(
                                 ) {
                                     Icon(Icons.Default.CameraAlt, contentDescription = null, modifier = Modifier.size(14.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text(if (menuPhotoUri == null) "Pilih Foto" else "Ganti", fontSize = 12.sp)
+                                    Text(if (menuPhotoUri == null) strings.pilihFoto else strings.gantiFoto, fontSize = 12.sp)
                                 }
 
                                 if (menuPhotoUri != null) {
@@ -1671,7 +1667,7 @@ fun AddEditMenuFullDialog(
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                         modifier = Modifier.height(34.dp)
                                     ) {
-                                        Text("Hapus", fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
+                                        Text(strings.hapus, fontSize = 12.sp, color = MaterialTheme.colorScheme.error)
                                     }
                                 }
                             }
@@ -1684,7 +1680,7 @@ fun AddEditMenuFullDialog(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(strings.namaMenu) },
-                    placeholder = { Text("Contoh: Burger Daging, Risol Rogut") },
+                    placeholder = { Text(strings.contohMenuHint) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("dialog_menu_name_input")
                 )
@@ -1694,7 +1690,7 @@ fun AddEditMenuFullDialog(
                     value = unit,
                     onValueChange = { unit = it },
                     label = { Text(strings.satuan) },
-                    placeholder = { Text("pcs / porsi / bungkus / cup") },
+                    placeholder = { Text(strings.contohSatuanHint) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("dialog_menu_unit_input")
                 )
@@ -1707,9 +1703,9 @@ fun AddEditMenuFullDialog(
                         val digits = input.filter { it.isDigit() }
                         hppDigits = digits
                     },
-                    label = { Text("HPP (Modal per Porsi)") },
+                    label = { Text(strings.hppModalPerPorsi) },
                     prefix = { Text("Rp ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
-                    placeholder = { Text("Contoh: 5.000") },
+                    placeholder = { Text(strings.contohHppHint) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("dialog_menu_hpp_input")
@@ -1723,9 +1719,9 @@ fun AddEditMenuFullDialog(
                         val digits = input.filter { it.isDigit() }
                         defaultPriceDigits = digits
                     },
-                    label = { Text("Harga Jual Standar") },
+                    label = { Text(strings.hargaJualStandar) },
                     prefix = { Text("Rp ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
-                    placeholder = { Text("Contoh: 10.000") },
+                    placeholder = { Text(strings.contohHargaStandarHint) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("dialog_menu_default_price_input")
@@ -1735,7 +1731,7 @@ fun AddEditMenuFullDialog(
                 if (stalls.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Harga Jual di Masing-masing Lapak:",
+                        text = strings.hargaJualMasingLapak,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.primary

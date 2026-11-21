@@ -3,6 +3,9 @@ package com.example.data.preferences
 import android.content.Context
 import android.content.SharedPreferences
 import com.example.model.AppLanguage
+import com.example.model.BusinessColorOption
+import com.example.model.BusinessIconOption
+import com.example.model.BusinessProfile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +28,9 @@ class UserPreferences(context: Context) {
     private val _lastBackupTime = MutableStateFlow(prefs.getLong("last_backup_timestamp", 0L))
     val lastBackupTime: StateFlow<Long> = _lastBackupTime.asStateFlow()
 
+    private val _businessProfile = MutableStateFlow(loadBusinessProfile())
+    val businessProfile: StateFlow<BusinessProfile> = _businessProfile.asStateFlow()
+
     private fun loadLanguage(): AppLanguage {
         val code = prefs.getString("selected_language", AppLanguage.INDONESIAN.code)
         return AppLanguage.entries.find { it.code == code } ?: AppLanguage.INDONESIAN
@@ -37,6 +43,22 @@ class UserPreferences(context: Context) {
         } catch (_: Exception) {
             AppThemeMode.LIGHT
         }
+    }
+
+    private fun loadBusinessProfile(): BusinessProfile {
+        val name = prefs.getString("business_name", BusinessProfile.DEFAULT_NAME)
+            ?.takeIf { it.isNotBlank() } ?: BusinessProfile.DEFAULT_NAME
+        val tagline = prefs.getString("business_tagline", "") ?: ""
+        val iconKey = prefs.getString("business_icon_key", BusinessIconOption.UTENSILS.key)
+            ?: BusinessIconOption.UTENSILS.key
+        val colorKey = prefs.getString("business_color_key", BusinessColorOption.EMERALD.key)
+            ?: BusinessColorOption.EMERALD.key
+        return BusinessProfile(
+            name = name,
+            tagline = tagline,
+            iconKey = iconKey,
+            colorKey = colorKey
+        )
     }
 
     fun setLanguage(language: AppLanguage) {
@@ -52,5 +74,27 @@ class UserPreferences(context: Context) {
     fun setLastBackupTime(timestamp: Long) {
         prefs.edit().putLong("last_backup_timestamp", timestamp).apply()
         _lastBackupTime.value = timestamp
+    }
+
+    fun saveBusinessProfile(profile: BusinessProfile) {
+        val normalized = profile.copy(
+            name = profile.name.trim().ifEmpty { BusinessProfile.DEFAULT_NAME },
+            tagline = profile.tagline.trim()
+        )
+        prefs.edit()
+            .putString("business_name", normalized.name)
+            .putString("business_tagline", normalized.tagline)
+            .putString("business_icon_key", normalized.iconKey)
+            .putString("business_color_key", normalized.colorKey)
+            .apply()
+        _businessProfile.value = normalized
+    }
+
+    fun hasSeededDefaultExamples(): Boolean {
+        return prefs.getBoolean("has_seeded_default_examples_v1", false)
+    }
+
+    fun markDefaultExamplesSeeded() {
+        prefs.edit().putBoolean("has_seeded_default_examples_v1", true).apply()
     }
 }

@@ -43,7 +43,8 @@ data class ReportSummary(
         fun calculate(
             deposits: List<DepositWithDetails>,
             filterStallId: Long? = null,
-            filterMenuName: String? = null
+            filterMenuName: String? = null,
+            defaultStallName: String = "Stall"
         ): ReportSummary {
             var sent = 0
             var sold = 0
@@ -62,7 +63,7 @@ data class ReportSummary(
             }
 
             targetDeposits.forEach { d ->
-                val stallName = if (d.deposit.stallName.isNotBlank()) d.deposit.stallName else "Lapak"
+                val stallName = if (d.deposit.stallName.isNotBlank()) d.deposit.stallName else defaultStallName
                 val stallPerf = stallMap.getOrPut(stallName) {
                     MutableStallPerformance(stallName, 0, 0, 0, 0.0, 0.0, mutableMapOf())
                 }

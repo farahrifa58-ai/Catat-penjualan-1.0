@@ -1,0 +1,384 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // === GLOBAL PRIMITIVES ===
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Verified bootstrapped admin email OR trusted /admins/{uid} document
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email == 'farahrifa58@gmail.com' && request.auth.token.email_verified == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // === VALIDATION BLUEPRINTS ===
+
+    function isValidActivationCode(data) {
+      return data.status in ['available', 'used'] &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             (!('usedByUid' in data) || (data.usedByUid is string && data.usedByUid.size() >= 1 && data.usedByUid.size() <= 128)) &&
+             (!('usedByEmail' in data) || (data.usedByEmail is string && data.usedByEmail.size() >= 3 && data.usedByEmail.size() <= 160)) &&
+             (!('usedByBusinessName' in data) || (data.usedByBusinessName is string && data.usedByBusinessName.size() >= 1 && data.usedByBusinessName.size() <= 100)) &&
+             (!('usedAt' in data) || isValidTimestamp(data.usedAt));
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 100 &&
+             data.tagline is string && data.tagline.size() <= 160 &&
+             data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 40 &&
+             data.colorKey is string && data.colorKey.size() >= 1 && data.colorKey.size() <= 40 &&
+             data.licenseCode is string && data.licenseCode.size() >= 1 && data.licenseCode.size() <= 64 &&
+             data.registeredDeviceId is string && data.registeredDeviceId.size() <= 128 &&
+             data.active is bool &&
+             data.seededDefaults is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMenuItem(data) {
+      return data.localId is int && data.localId >= 1 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.hpp is number && data.hpp >= 0 &&
+             data.price is number && data.price >= 0 &&
+             data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 40 &&
+             (!('photoUri' in data) || (data.photoUri is string && data.photoUri.size() <= 500)) &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStall(data) {
+      return data.localId is int && data.localId >= 1 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.address is string && data.address.size() <= 250 &&
+             data.notes is string && data.notes.size() <= 300 &&
+             (!('photoUri' in data) || (data.photoUri is string && data.photoUri.size() <= 500)) &&
+             data.active is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidStallMenuPrice(data) {
+      return data.localId is int && data.localId >= 1 &&
+             data.stallId is int && data.stallId >= 1 &&
+             data.menuId is int && data.menuId >= 1 &&
+             data.price is number && data.price >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDeposit(data) {
+      return data.localId is int && data.localId >= 1 &&
+             (!('stallId' in data) || (data.stallId is int && data.stallId >= 1)) &&
+             data.stallName is string && data.stallName.size() >= 1 && data.stallName.size() <= 120 &&
+             data.date is string && data.date.size() >= 1 && data.date.size() <= 30 &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.holiday is bool &&
+             data.createdAtMillis is int && data.createdAtMillis >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDepositItem(data) {
+      return data.localId is int && data.localId >= 1 &&
+             data.depositId is int && data.depositId >= 1 &&
+             (!('menuId' in data) || (data.menuId is int && data.menuId >= 1)) &&
+             data.menuName is string && data.menuName.size() >= 1 && data.menuName.size() <= 120 &&
+             data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 40 &&
+             data.priceSnapshot is number && data.priceSnapshot >= 0 &&
+             data.quantitySent is int && data.quantitySent >= 0 &&
+             data.quantitySold is int && data.quantitySold >= 0 && data.quantitySold <= data.quantitySent &&
+             data.recordedSale is bool &&
+             data.damagedQty is int && data.damagedQty >= 0 &&
+             data.resaleableQty is int && data.resaleableQty >= 0 &&
+             data.selfConsumedQty is int && data.selfConsumedQty >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPayment(data) {
+      return data.localId is int && data.localId >= 1 &&
+             data.depositId is int && data.depositId >= 1 &&
+             data.amountPaid is number && data.amountPaid >= 0 &&
+             data.paymentDate is string && data.paymentDate.size() >= 1 && data.paymentDate.size() <= 30 &&
+             data.paymentMethod is string && data.paymentMethod.size() >= 1 && data.paymentMethod.size() <= 40 &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.createdAtMillis is int && data.createdAtMillis >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // === 1. ADMINS COLLECTION ===
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && request.auth.uid == adminUid;
+      allow list, create, update, delete: if false;
+    }
+
+    // === 2. ACTIVATION CODES COLLECTION ===
+    match /activation_codes/{codeId} {
+      // Signed-in buyer can inspect a specific code only if it does not exist, is available (no PII), or was redeemed by self; admin can read all
+      allow get: if isSignedIn() && isValidId(codeId) && (
+        isAdmin() ||
+        resource == null ||
+        existing().status == 'available' ||
+        ('usedByUid' in existing() && existing().usedByUid == request.auth.uid)
+      );
+
+      allow list: if isAdmin();
+
+      // Only admin can create new activation codes in 'available' status
+      allow create: if isAdmin() &&
+                       isValidId(codeId) &&
+                       incoming().keys().hasAll(['status', 'createdByUid', 'createdAt']) &&
+                       incoming().keys().hasOnly(['status', 'createdByUid', 'createdAt']) &&
+                       incoming().status == 'available' &&
+                       incoming().createdByUid == request.auth.uid &&
+                       isValidActivationCode(incoming());
+
+      // Action-based update: Terminal lock on 'used' for non-admins; buyer can only redeem 'available' -> 'used' atomically with user profile creation
+      allow update: if isSignedIn() &&
+                       isValidId(codeId) &&
+                       isValidActivationCode(incoming()) &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt && (
+                         isAdmin() ||
+                         (
+                           existing().status == 'available' &&
+                           incoming().status == 'used' &&
+                           incoming().usedByUid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'usedByUid', 'usedByEmail', 'usedByBusinessName', 'usedAt']) &&
+                           incoming().keys().hasAll(['status', 'createdByUid', 'createdAt', 'usedByUid', 'usedByEmail', 'usedByBusinessName', 'usedAt']) &&
+                           existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(codeId);
+    }
+
+    // === 3. USERS COLLECTION (PROFILE + LICENSE + SINGLE DEVICE LOCK) ===
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().active == true &&
+                       incoming().keys().hasAll([
+                         'userId', 'email', 'businessName', 'tagline', 'iconKey', 'colorKey',
+                         'licenseCode', 'registeredDeviceId', 'active', 'seededDefaults', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'email', 'businessName', 'tagline', 'iconKey', 'colorKey',
+                         'licenseCode', 'registeredDeviceId', 'active', 'seededDefaults', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming()) && (
+                         (isAdmin() && incoming().licenseCode == 'ADMIN-OWNER') ||
+                         (
+                           isValidId(incoming().licenseCode) &&
+                           exists(/databases/$(database)/documents/activation_codes/$(incoming().licenseCode)) &&
+                           get(/databases/$(database)/documents/activation_codes/$(incoming().licenseCode)).data.status == 'available' &&
+                           getAfter(/databases/$(database)/documents/activation_codes/$(incoming().licenseCode)).data.status == 'used' &&
+                           getAfter(/databases/$(database)/documents/activation_codes/$(incoming().licenseCode)).data.usedByUid == request.auth.uid
+                         )
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().email == existing().email &&
+                       incoming().licenseCode == existing().licenseCode &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Admin resetting buyer device lock or managing account
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'registeredDeviceId', 'active', 'businessName', 'tagline',
+                             'iconKey', 'colorKey', 'seededDefaults', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 2: Owner auto-binding new device when registeredDeviceId is empty (after admin reset)
+                         (
+                           isOwner(userId) &&
+                           existing().registeredDeviceId == '' &&
+                           incoming().registeredDeviceId.size() > 0 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['registeredDeviceId', 'updatedAt'])
+                         ) ||
+                         // Action 3: Owner updating business profile / seededDefaults flag
+                         (
+                           isOwner(userId) &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'businessName', 'tagline', 'iconKey', 'colorKey', 'seededDefaults', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isAdmin() && isValidId(userId);
+
+      // === 3A. USER-SCOPED MENUS ===
+      match /menus/{menuId} {
+        allow get: if isOwner(userId) && isValidId(menuId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(menuId) &&
+                         incoming().keys().hasAll(['localId', 'name', 'hpp', 'price', 'unit', 'active', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['localId', 'name', 'hpp', 'price', 'unit', 'photoUri', 'active', 'createdAt', 'updatedAt']) &&
+                         isValidMenuItem(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(menuId) &&
+                         isValidMenuItem(incoming()) &&
+                         incoming().localId == existing().localId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'hpp', 'price', 'unit', 'photoUri', 'active', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(menuId);
+      }
+
+      // === 3B. USER-SCOPED STALLS ===
+      match /stalls/{stallId} {
+        allow get: if isOwner(userId) && isValidId(stallId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(stallId) &&
+                         incoming().keys().hasAll(['localId', 'name', 'address', 'notes', 'active', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['localId', 'name', 'address', 'notes', 'photoUri', 'active', 'createdAt', 'updatedAt']) &&
+                         isValidStall(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(stallId) &&
+                         isValidStall(incoming()) &&
+                         incoming().localId == existing().localId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'address', 'notes', 'photoUri', 'active', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(stallId);
+      }
+
+      // === 3C. USER-SCOPED STALL MENU PRICES ===
+      match /stall_prices/{priceId} {
+        allow get: if isOwner(userId) && isValidId(priceId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(priceId) &&
+                         incoming().keys().hasAll(['localId', 'stallId', 'menuId', 'price', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['localId', 'stallId', 'menuId', 'price', 'createdAt', 'updatedAt']) &&
+                         isValidStallMenuPrice(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(priceId) &&
+                         isValidStallMenuPrice(incoming()) &&
+                         incoming().localId == existing().localId &&
+                         incoming().stallId == existing().stallId &&
+                         incoming().menuId == existing().menuId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['price', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(priceId);
+      }
+
+      // === 3D. USER-SCOPED DEPOSITS ===
+      match /deposits/{depositId} {
+        allow get: if isOwner(userId) && isValidId(depositId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(depositId) &&
+                         incoming().keys().hasAll(['localId', 'stallName', 'date', 'notes', 'holiday', 'createdAtMillis', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['localId', 'stallId', 'stallName', 'date', 'notes', 'holiday', 'createdAtMillis', 'createdAt', 'updatedAt']) &&
+                         isValidDeposit(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(depositId) &&
+                         isValidDeposit(incoming()) &&
+                         incoming().localId == existing().localId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['stallId', 'stallName', 'date', 'notes', 'holiday', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(depositId);
+      }
+
+      // === 3E. USER-SCOPED DEPOSIT ITEMS ===
+      match /deposit_items/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(itemId) &&
+                         incoming().keys().hasAll([
+                           'localId', 'depositId', 'menuName', 'unit', 'priceSnapshot',
+                           'quantitySent', 'quantitySold', 'recordedSale',
+                           'damagedQty', 'resaleableQty', 'selfConsumedQty', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'localId', 'depositId', 'menuId', 'menuName', 'unit', 'priceSnapshot',
+                           'quantitySent', 'quantitySold', 'recordedSale',
+                           'damagedQty', 'resaleableQty', 'selfConsumedQty', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidDepositItem(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(itemId) &&
+                         isValidDepositItem(incoming()) &&
+                         incoming().localId == existing().localId &&
+                         incoming().depositId == existing().depositId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'menuName', 'unit', 'priceSnapshot', 'quantitySent', 'quantitySold',
+                           'recordedSale', 'damagedQty', 'resaleableQty', 'selfConsumedQty', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      // === 3F. USER-SCOPED PAYMENTS ===
+      match /payments/{paymentId} {
+        allow get: if isOwner(userId) && isValidId(paymentId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(paymentId) &&
+                         incoming().keys().hasAll([
+                           'localId', 'depositId', 'amountPaid', 'paymentDate',
+                           'paymentMethod', 'notes', 'createdAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'localId', 'depositId', 'amountPaid', 'paymentDate',
+                           'paymentMethod', 'notes', 'createdAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidPayment(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(paymentId) &&
+                         isValidPayment(incoming()) &&
+                         incoming().localId == existing().localId &&
+                         incoming().depositId == existing().depositId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'amountPaid', 'paymentDate', 'paymentMethod', 'notes', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(paymentId);
+      }
+    }
+  }
+}
