@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.AppStrings
 import com.example.model.BusinessProfile
+import com.example.ui.theme.EmeraldDarkGradientEnd
+import com.example.ui.theme.EmeraldDarkGradientStart
 import com.example.ui.theme.EmeraldGradientEnd
 import com.example.ui.theme.EmeraldGradientStart
 import com.example.ui.viewmodel.ScreenDestination
@@ -52,12 +53,13 @@ fun AppTopBar(
         ScreenDestination.TUTORIAL,
         ScreenDestination.DETAIL_TRANSAKSI,
         ScreenDestination.ATUR_HARGA,
-        ScreenDestination.LAPAK
+        ScreenDestination.LAPAK,
+        ScreenDestination.PENGELUARAN
     )
 
     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
     val headerBrush = if (isDark) {
-        Brush.horizontalGradient(listOf(Color(0xFF133B24), Color(0xFF1B5233)))
+        Brush.horizontalGradient(listOf(EmeraldDarkGradientStart.copy(alpha = 0.85f), EmeraldDarkGradientEnd.copy(alpha = 0.72f)))
     } else {
         Brush.horizontalGradient(listOf(EmeraldGradientStart, EmeraldGradientEnd))
     }
@@ -77,12 +79,14 @@ fun AppTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
             if (isSubScreen) {
                 IconButton(
                     onClick = onNavigateBack,
-                    modifier = Modifier.testTag("topbar_back_button")
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("topbar_back_button")
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -95,22 +99,22 @@ fun AppTopBar(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(38.dp)
                         .clip(iconShape)
                         .background(colorOption.backgroundColor)
-                        .border(1.5.dp, Color.White.copy(alpha = 0.4f), iconShape)
+                        .border(1.2.dp, Color.White.copy(alpha = 0.45f), iconShape)
                         .testTag("topbar_business_icon")
                 ) {
                     Icon(
                         imageVector = iconOption.icon,
                         contentDescription = businessProfile.displayName,
                         tint = colorOption.contentColor,
-                        modifier = Modifier.size(21.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(10.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -118,18 +122,19 @@ fun AppTopBar(
                         ScreenDestination.SPLASH -> businessProfile.displayName
                         ScreenDestination.BERANDA -> businessProfile.displayName
                         ScreenDestination.PENGATURAN -> strings.judulPengaturan
+                        ScreenDestination.PENGELUARAN -> strings.pengeluaranOperasionalDanModal
                         ScreenDestination.TENTANG -> strings.tentangCatatJualan
                         ScreenDestination.TUTORIAL -> strings.tutorialSingkat
                         ScreenDestination.DETAIL_TRANSAKSI -> strings.detailTransaksi
                         ScreenDestination.SETORAN -> strings.catatSetoran
                         ScreenDestination.PENJUALAN -> strings.inputHasilPenjualan
-                        ScreenDestination.RIWAYAT -> "${strings.riwayat} & ${strings.tabLaporan}"
+                        ScreenDestination.RIWAYAT -> strings.judulRiwayatDanLaporan
                         ScreenDestination.MENU -> "${strings.menu} & ${strings.lapak}"
                         ScreenDestination.LAPAK -> strings.manajemenLapak
                         ScreenDestination.ATUR_HARGA -> strings.aturHargaPerLapak
                     },
                     fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
+                    fontSize = 17.sp,
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -139,8 +144,8 @@ fun AppTopBar(
                 if (currentScreen == ScreenDestination.BERANDA && businessProfile.tagline.isNotBlank()) {
                     Text(
                         text = businessProfile.tagline,
-                        fontSize = 11.5.sp,
-                        color = Color.White.copy(alpha = 0.84f),
+                        fontSize = 11.sp,
+                        color = Color.White.copy(alpha = 0.86f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("topbar_business_tagline")
@@ -151,12 +156,15 @@ fun AppTopBar(
             if (!isSubScreen) {
                 IconButton(
                     onClick = onOpenSettings,
-                    modifier = Modifier.testTag("topbar_settings_button")
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("topbar_settings_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Settings,
+                        imageVector = ModernIcons.SettingsGear,
                         contentDescription = strings.pengaturan,
-                        tint = Color.White
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }

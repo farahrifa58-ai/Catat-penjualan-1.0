@@ -8,6 +8,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.local.entity.DepositEntity
 import com.example.data.local.entity.DepositItemEntity
+import com.example.data.local.entity.ExpenseCategory
+import com.example.data.local.entity.ExpenseEntity
 import com.example.data.local.entity.MenuItemEntity
 import com.example.data.local.entity.PaymentEntity
 import com.example.data.local.entity.StallEntity
@@ -50,6 +52,7 @@ enum class ScreenDestination {
     LAPAK,
     ATUR_HARGA,
     PENGATURAN,
+    PENGELUARAN,
     TENTANG,
     TUTORIAL,
     DETAIL_TRANSAKSI
@@ -127,6 +130,11 @@ class MainViewModel(
         .safeFirestoreStream("users/$userId/deposits", emptyList())
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // Operational & raw material expenses (user-scoped in Firestore)
+    val allExpenses: StateFlow<List<ExpenseEntity>> = repository.allExpenses
+        .safeFirestoreStream("users/$userId/expenses", emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     // Filtered deposits for the selected date on Beranda
     val selectedDateDeposits: StateFlow<List<DepositWithDetails>> = combine(allDeposits, selectedDate) { deposits, date ->
         deposits.filter { it.deposit.date == date }
@@ -154,7 +162,13 @@ class MainViewModel(
     init {
         checkTrialStatus()
         viewModelScope.launch {
-            repository.ensureInitialSampleDataSeeded()
+            val shouldCheckUpgrade = !preferences.hasAppliedCustomStallTemplateV2(userId)
+            repository.ensureInitialSampleDataSeeded(
+                shouldCheckLegacySampleUpgrade = shouldCheckUpgrade,
+                onTemplateChecked = {
+                    preferences.markCustomStallTemplateV2Applied(userId)
+                }
+            )
         }
     }
 
@@ -218,6 +232,7 @@ class MainViewModel(
         address: String = "",
         notes: String = "",
         photoUri: String? = null,
+        initialPrices: Map<Long, Double>? = null,
         onCreated: ((Long) -> Unit)? = null
     ) {
         viewModelScope.launch {
@@ -235,8 +250,14 @@ class MainViewModel(
             )
             repository.insertStall(stall)
                 .onSuccess { newId ->
-                    activeMenuItems.value.forEach { m ->
-                        repository.setStallPrice(newId, m.id, m.price)
+                    if (initialPrices != null) {
+                        initialPrices.forEach { (menuId, price) ->
+                            repository.setStallPrice(newId, menuId, price.coerceAtLeast(0.0))
+                        }
+                    } else {
+                        activeMenuItems.value.forEach { m ->
+                            repository.setStallPrice(newId, m.id, m.price.coerceAtLeast(0.0))
+                        }
                     }
                     _userMessage.emit(String.format(strings.msgLapakDitambahkan, stall.name))
                     onCreated?.invoke(newId)
@@ -251,6 +272,26 @@ class MainViewModel(
         viewModelScope.launch {
             repository.updateStall(stall)
                 .onSuccess { _userMessage.emit(String.format(strings.msgLapakDiperbarui, stall.name)) }
+                .onFailure { _userMessage.emit(it.message ?: "Gagal memperbarui lapak") }
+        }
+    }
+
+    fun updateStallWithProducts(
+        stall: StallEntity,
+        selectedMenuPrices: Map<Long, Double>,
+        removedMenuIds: Set<Long>
+    ) {
+        viewModelScope.launch {
+            repository.updateStall(stall)
+                .onSuccess {
+                    selectedMenuPrices.forEach { (menuId, price) ->
+                        repository.setStallPrice(stall.id, menuId, price.coerceAtLeast(0.0))
+                    }
+                    removedMenuIds.forEach { menuId ->
+                        repository.removeStallPrice(stall.id, menuId)
+                    }
+                    _userMessage.emit(String.format(strings.msgLapakDiperbarui, stall.name))
+                }
                 .onFailure { _userMessage.emit(it.message ?: "Gagal memperbarui lapak") }
         }
     }
@@ -279,12 +320,19 @@ class MainViewModel(
         }
     }
 
-    // === Stall Price Management ===
-    fun setStallPrice(stallId: Long, menuId: Long, price: Double) {
+    // === Stall Price & Product Assignment Management ===
+    fun setStallPrice(stallId: Long, menuId: Long, price: Double, silent: Boolean = false) {
         viewModelScope.launch {
-            repository.setStallPrice(stallId, menuId, price)
-                .onSuccess { _userMessage.emit(strings.msgHargaDisimpan) }
+            repository.setStallPrice(stallId, menuId, price.coerceAtLeast(0.0))
+                .onSuccess { if (!silent) _userMessage.emit(strings.msgHargaDisimpan) }
                 .onFailure { _userMessage.emit(it.message ?: "Gagal menyimpan harga") }
+        }
+    }
+
+    fun removeStallProduct(stallId: Long, menuId: Long) {
+        viewModelScope.launch {
+            repository.removeStallPrice(stallId, menuId)
+                .onFailure { _userMessage.emit(it.message ?: "Gagal menghapus produk dari lapak") }
         }
     }
 
@@ -438,7 +486,8 @@ class MainViewModel(
         unit: String,
         defaultPrice: Double,
         photoUri: String? = null,
-        stallPrices: Map<Long, Double>
+        stallPrices: Map<Long, Double>,
+        removedStallIds: Set<Long> = emptySet()
     ) {
         viewModelScope.launch {
             if (name.isBlank()) return@launch
@@ -448,8 +497,8 @@ class MainViewModel(
             }
             val item = MenuItemEntity(
                 name = name.trim(),
-                hpp = hpp,
-                price = defaultPrice,
+                hpp = hpp.coerceAtLeast(0.0),
+                price = defaultPrice.coerceAtLeast(0.0),
                 unit = if (unit.isBlank()) "pcs" else unit.trim(),
                 photoUri = photoUri,
                 isActive = true
@@ -457,9 +506,10 @@ class MainViewModel(
             repository.insertMenuItem(item)
                 .onSuccess { newMenuId ->
                     stallPrices.forEach { (stallId, p) ->
-                        if (p > 0) {
-                            repository.setStallPrice(stallId, newMenuId, p)
-                        }
+                        repository.setStallPrice(stallId, newMenuId, p.coerceAtLeast(0.0))
+                    }
+                    removedStallIds.forEach { stallId ->
+                        repository.removeStallPrice(stallId, newMenuId)
                     }
                     _userMessage.emit(String.format(strings.msgMenuDitambahkan, item.name))
                 }
@@ -479,15 +529,17 @@ class MainViewModel(
 
     fun updateMenuItemFull(
         item: MenuItemEntity,
-        stallPrices: Map<Long, Double>
+        stallPrices: Map<Long, Double>,
+        removedStallIds: Set<Long> = emptySet()
     ) {
         viewModelScope.launch {
             repository.updateMenuItem(item)
                 .onSuccess {
                     stallPrices.forEach { (stallId, p) ->
-                        if (p > 0) {
-                            repository.setStallPrice(stallId, item.id, p)
-                        }
+                        repository.setStallPrice(stallId, item.id, p.coerceAtLeast(0.0))
+                    }
+                    removedStallIds.forEach { stallId ->
+                        repository.removeStallPrice(stallId, item.id)
                     }
                     _userMessage.emit(String.format(strings.msgMenuDiperbarui, item.name))
                 }
@@ -506,6 +558,50 @@ class MainViewModel(
             repository.deleteMenuItem(id)
                 .onSuccess { _userMessage.emit(strings.msgMenuDihapus) }
                 .onFailure { _userMessage.emit(it.message ?: "Gagal menghapus menu") }
+        }
+    }
+
+    // === Operational & Capital Expense Operations ===
+    fun addExpense(
+        title: String,
+        category: String,
+        amount: Double,
+        date: String,
+        notes: String = "",
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            if (title.isBlank() || amount <= 0) return@launch
+            val validCategory = if (category == ExpenseCategory.MODAL) ExpenseCategory.MODAL else ExpenseCategory.OPERASIONAL
+            val expense = ExpenseEntity(
+                title = title.trim(),
+                category = validCategory,
+                amount = amount,
+                date = date,
+                notes = notes.trim()
+            )
+            repository.insertExpense(expense)
+                .onSuccess {
+                    _userMessage.emit(String.format(strings.msgPengeluaranDitambahkan, expense.title))
+                    onSuccess()
+                }
+                .onFailure { err ->
+                    _userMessage.emit(err.message ?: "Gagal menyimpan pengeluaran")
+                }
+        }
+    }
+
+    fun deleteExpense(id: Long) {
+        viewModelScope.launch {
+            repository.deleteExpense(id)
+                .onSuccess { _userMessage.emit(strings.msgPengeluaranDihapus) }
+                .onFailure { err -> _userMessage.emit(err.message ?: "Gagal menghapus pengeluaran") }
+        }
+    }
+
+    fun emitMessage(message: String) {
+        viewModelScope.launch {
+            _userMessage.emit(message)
         }
     }
 

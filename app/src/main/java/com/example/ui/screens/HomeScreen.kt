@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import android.app.DatePickerDialog
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +51,7 @@ import com.example.ui.components.ModernPrimaryButton
 import com.example.ui.components.PastelIconContainer
 import com.example.ui.components.PaymentStatusChip
 import com.example.ui.components.StatCard
+import com.example.ui.components.neumorphicSurface
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusBlue
 import com.example.ui.theme.StatusGreen
@@ -75,9 +75,21 @@ fun HomeScreen(
     val todayDeposits by viewModel.selectedDateDeposits.collectAsStateWithLifecycle()
     val allDeposits by viewModel.allDeposits.collectAsStateWithLifecycle()
     val allMenuItems by viewModel.allMenuItems.collectAsStateWithLifecycle()
+    val allExpenses by viewModel.allExpenses.collectAsStateWithLifecycle()
 
-    // Calculate summary statistics for the selected date
-    val summary = ReportSummary.calculate(todayDeposits, defaultStallName = strings.lapak)
+    val todayExpenses = remember(allExpenses, selectedDate) {
+        allExpenses.filter { it.date == selectedDate }
+    }
+
+    // Calculate summary statistics for the selected date including COGS & expenses
+    val summary = remember(todayDeposits, allMenuItems, todayExpenses, strings.lapak) {
+        ReportSummary.calculate(
+            deposits = todayDeposits,
+            defaultStallName = strings.lapak,
+            menuItems = allMenuItems,
+            expenses = todayExpenses
+        )
+    }
     val bestSeller = summary.bestSellingItems.firstOrNull { it.totalSold > 0 }
 
     // Hitung total lapak yang dikirim pada tanggal yang dipilih
@@ -91,7 +103,7 @@ fun HomeScreen(
     }
 
     // Hitung total HPP (modal produk yang dikirim) pada tanggal yang dipilih
-    val totalHpp = remember(todayDeposits, allMenuItems) {
+    val totalHppSent = remember(todayDeposits, allMenuItems) {
         val menuMap = allMenuItems.associateBy { it.id }
         val menuNameMap = allMenuItems.associateBy { it.name.trim().lowercase() }
         todayDeposits.sumOf { d ->
@@ -116,61 +128,61 @@ fun HomeScreen(
         calendar.get(Calendar.DAY_OF_MONTH)
     )
 
-    val subtleBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
-
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 28.dp)
+        contentPadding = PaddingValues(bottom = 24.dp)
     ) {
-        // 1. Date Selector Banner
+        // 1. Compact Date Selector Banner (Soft Neumorphic)
         item {
             Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = subtleBorder,
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .neumorphicSurface(cornerRadius = 16.dp, elevationScale = 0.85f)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .padding(horizontal = 6.dp, vertical = 3.dp)
                 ) {
                     IconButton(
                         onClick = { viewModel.shiftSelectedDate(-1) },
-                        modifier = Modifier.testTag("date_prev_button")
+                        modifier = Modifier
+                            .size(38.dp)
+                            .testTag("date_prev_button")
                     ) {
                         Icon(
                             imageVector = ModernIcons.ChevronLeft,
                             contentDescription = "Previous Day",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(11.dp))
                             .clickable { datePickerDialog.show() }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Icon(
                             imageVector = ModernIcons.Calendar,
                             contentDescription = "Select Date",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(7.dp))
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
                                 text = FormatUtils.formatDateDisplay(selectedDate, isEnglish),
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
+                                fontSize = 14.sp,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -178,7 +190,7 @@ fun HomeScreen(
                             if (selectedDate == FormatUtils.getTodayDateIso()) {
                                 Text(
                                     text = strings.hariIni,
-                                    fontSize = 11.sp,
+                                    fontSize = 10.5.sp,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -188,37 +200,68 @@ fun HomeScreen(
 
                     IconButton(
                         onClick = { viewModel.shiftSelectedDate(1) },
-                        modifier = Modifier.testTag("date_next_button")
+                        modifier = Modifier
+                            .size(38.dp)
+                            .testTag("date_next_button")
                     ) {
                         Icon(
                             imageVector = ModernIcons.ChevronRight,
                             contentDescription = "Next Day",
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
             }
         }
 
-        // 2. Summary Grid (Ringkasan Usaha)
+        // 2. Compact Summary Grid (Ringkasan Usaha)
         item {
-            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-                Text(
-                    text = strings.summaryTitle,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(vertical = 6.dp)
-                )
+            Column(modifier = Modifier.padding(horizontal = 14.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp, bottom = 6.dp)
+                ) {
+                    Text(
+                        text = strings.summaryTitle,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    if (summary.totalExpenses > 0 || summary.totalRevenue > 0) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    if (summary.netProfit >= 0) StatusGreen.copy(alpha = 0.12f)
+                                    else StatusRed.copy(alpha = 0.12f)
+                                )
+                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = "${strings.labaBersihLabel}: ${FormatUtils.formatRupiah(summary.netProfit)}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (summary.netProfit >= 0) StatusGreen else StatusRed,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
 
-                // Row 1: Lapak Dikirim & Total Makanan Dikirim
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Row 1: Lapak Kirim & Dikirim
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatCard(
                         title = strings.totalLapakDikirim,
                         value = "$deliveredStallsCount ${strings.lapakUnit}",
                         icon = ModernIcons.Store,
                         iconTint = Color(0xFF6D28D9),
+                        compact = true,
                         modifier = Modifier.weight(1f).testTag("stat_card_stalls_delivered")
                     )
                     StatCard(
@@ -226,19 +269,21 @@ fun HomeScreen(
                         value = FormatUtils.formatNumber(summary.totalSent),
                         icon = ModernIcons.TruckOutline,
                         iconTint = MaterialTheme.colorScheme.primary,
+                        compact = true,
                         modifier = Modifier.weight(1f).testTag("stat_card_sent")
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(7.dp))
 
-                // Row 2: Total Terjual & Total Sisa
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Row 2: Terjual & Sisa
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatCard(
                         title = strings.totalTerjual,
                         value = FormatUtils.formatNumber(summary.totalSold),
                         icon = ModernIcons.ShoppingBag,
                         iconTint = StatusGreen,
+                        compact = true,
                         modifier = Modifier.weight(1f).testTag("stat_card_sold")
                     )
                     StatCard(
@@ -246,19 +291,21 @@ fun HomeScreen(
                         value = FormatUtils.formatNumber(summary.totalRemaining),
                         icon = ModernIcons.AlertTriangle,
                         iconTint = StatusAmber,
+                        compact = true,
                         modifier = Modifier.weight(1f).testTag("stat_card_remaining")
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(7.dp))
 
-                // Row 3: Total HPP (Modal) & Total Omzet (Pendapatan)
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Row 3: Total HPP & Total Omzet
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatCard(
                         title = strings.totalHpp,
-                        value = FormatUtils.formatRupiah(totalHpp),
+                        value = FormatUtils.formatRupiah(totalHppSent),
                         icon = ModernIcons.PackageBox,
                         iconTint = Color(0xFF0F766E),
+                        compact = true,
                         modifier = Modifier.weight(1f).testTag("stat_card_hpp")
                     )
                     StatCard(
@@ -266,19 +313,21 @@ fun HomeScreen(
                         value = FormatUtils.formatRupiah(summary.totalRevenue),
                         icon = ModernIcons.Coins,
                         iconTint = StatusGreen,
+                        compact = true,
                         modifier = Modifier.weight(1f).testTag("stat_card_revenue")
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(7.dp))
 
-                // Row 4: Total Uang Diterima & Sisa Tagihan Lapak
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Row 4: Diterima & Sisa Tagihan
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatCard(
                         title = strings.totalUangDiterima,
                         value = FormatUtils.formatRupiah(summary.totalCashReceived),
                         icon = ModernIcons.Wallet,
                         iconTint = StatusBlue,
+                        compact = true,
                         modifier = Modifier.weight(1f).testTag("stat_card_cash")
                     )
                     StatCard(
@@ -286,22 +335,24 @@ fun HomeScreen(
                         value = FormatUtils.formatRupiah(summary.totalReceivable),
                         icon = ModernIcons.SalesOutline,
                         iconTint = if (summary.totalReceivable > 0) StatusAmber else StatusGreen,
+                        compact = true,
                         modifier = Modifier.weight(1f).testTag("stat_card_receivable")
                     )
                 }
             }
         }
 
-        // 3. Quick Action Primary CTA (Catat Setoran Baru — single clean plus icon, gradient, scale-95)
+        // 3. Quick Action Primary CTA (Immediately visible above bottom bar)
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 16.dp)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 ModernPrimaryButton(
                     text = strings.buatSetoranPertama,
                     icon = ModernIcons.Plus,
+                    height = 44.dp,
                     onClick = { viewModel.navigateTo(ScreenDestination.SETORAN) },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -317,11 +368,11 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .padding(horizontal = 14.dp, vertical = 4.dp)
             ) {
                 Text(
                     text = "${strings.setoranHariIni} (${todayDeposits.size})",
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -331,46 +382,46 @@ fun HomeScreen(
         if (todayDeposits.isEmpty()) {
             item {
                 Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = subtleBorder,
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
+                        .neumorphicSurface(cornerRadius = 16.dp)
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(28.dp)
+                            .padding(20.dp)
                     ) {
                         PastelIconContainer(
                             icon = ModernIcons.TruckOutline,
                             accentColor = MaterialTheme.colorScheme.primary,
-                            size = 56.dp,
-                            iconSize = 26.dp,
-                            cornerRadius = 16.dp
+                            size = 48.dp,
+                            iconSize = 22.dp,
+                            cornerRadius = 14.dp
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = strings.belumAdaSetoranHariIni,
-                            fontSize = 14.sp,
+                            fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.Medium
                         )
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
                         OutlinedButton(
                             onClick = { viewModel.navigateTo(ScreenDestination.SETORAN) },
-                            shape = RoundedCornerShape(14.dp)
+                            shape = RoundedCornerShape(12.dp)
                         ) {
                             Icon(
                                 imageVector = ModernIcons.Plus,
                                 contentDescription = null,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(15.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(strings.catatSetoran, fontWeight = FontWeight.SemiBold)
+                            Text(strings.catatSetoran, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -383,7 +434,7 @@ fun HomeScreen(
                     isEnglish = isEnglish,
                     onDetailClick = { viewModel.selectDepositForDetail(deposit) },
                     onRecordSalesClick = { viewModel.selectDepositForSales(deposit) },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
                 )
             }
         }
@@ -393,49 +444,50 @@ fun HomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
             ) {
                 Text(
                     text = strings.menuTerlaris,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = subtleBorder,
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .neumorphicSurface(cornerRadius = 16.dp)
                 ) {
                     if (bestSeller != null) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp)
+                                .padding(13.dp)
                         ) {
                             PastelIconContainer(
                                 icon = LucideUtensilsCrossedIcon,
                                 accentColor = MaterialTheme.colorScheme.primary,
-                                size = 46.dp,
-                                iconSize = 22.dp,
-                                cornerRadius = 14.dp
+                                size = 42.dp,
+                                iconSize = 20.dp,
+                                cornerRadius = 12.dp
                             )
-                            Spacer(modifier = Modifier.width(14.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = bestSeller.menuName,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp,
+                                    fontSize = 15.sp,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "${strings.totalTerjual}: ${bestSeller.totalSold} • ${strings.totalOmzet}: ${FormatUtils.formatRupiah(bestSeller.revenue)}",
-                                    fontSize = 12.5.sp,
+                                    fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -445,9 +497,9 @@ fun HomeScreen(
                     } else {
                         Text(
                             text = strings.belumAdaPenjualan,
-                            fontSize = 13.sp,
+                            fontSize = 12.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp)
+                            modifier = Modifier.padding(14.dp)
                         )
                     }
                 }
@@ -459,60 +511,61 @@ fun HomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .padding(horizontal = 14.dp, vertical = 4.dp)
             ) {
                 Text(
                     text = strings.aktivitasTerakhir,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Card(
-                    shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = subtleBorder,
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .neumorphicSurface(cornerRadius = 16.dp)
                 ) {
                     val recentDeposits = allDeposits.take(3)
                     if (recentDeposits.isEmpty()) {
                         Text(
                             text = strings.tidakAdaAktivitas,
-                            fontSize = 13.sp,
+                            fontSize = 12.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(16.dp)
+                            modifier = Modifier.padding(14.dp)
                         )
                     } else {
-                        Column(modifier = Modifier.padding(12.dp)) {
+                        Column(modifier = Modifier.padding(10.dp)) {
                             recentDeposits.forEachIndexed { index, dep ->
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .clip(RoundedCornerShape(11.dp))
                                         .clickable { viewModel.selectDepositForDetail(dep) }
-                                        .padding(vertical = 8.dp, horizontal = 6.dp)
+                                        .padding(vertical = 7.dp, horizontal = 6.dp)
                                 ) {
                                     PastelIconContainer(
                                         icon = ModernIcons.SalesOutline,
                                         accentColor = MaterialTheme.colorScheme.primary,
-                                        size = 36.dp,
-                                        iconSize = 17.dp,
-                                        cornerRadius = 11.dp
+                                        size = 34.dp,
+                                        iconSize = 16.dp,
+                                        cornerRadius = 10.dp
                                     )
-                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Spacer(modifier = Modifier.width(9.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = if (dep.deposit.stallName.isNotBlank()) dep.deposit.stallName else strings.setoranLapakDefault,
                                             fontWeight = FontWeight.SemiBold,
-                                            fontSize = 14.sp,
+                                            fontSize = 13.5.sp,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = "${FormatUtils.formatShortDate(dep.deposit.date, isEnglish)} • ${dep.totalSent} ${strings.itemUnit} • ${FormatUtils.formatRupiah(dep.totalBill)}",
-                                            fontSize = 12.sp,
+                                            fontSize = 11.5.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -525,7 +578,7 @@ fun HomeScreen(
                                         imageVector = ModernIcons.ChevronRight,
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
                                 if (index < recentDeposits.size - 1) {
@@ -533,7 +586,7 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(1.dp)
-                                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+                                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
                                     )
                                 }
                             }
@@ -556,15 +609,15 @@ fun DepositCardItem(
 ) {
     Card(
         onClick = onDetailClick,
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = modifier
             .fillMaxWidth()
+            .neumorphicSurface(cornerRadius = 16.dp, elevationScale = 0.85f)
             .testTag("deposit_item_${deposit.deposit.id}")
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(13.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -577,23 +630,23 @@ fun DepositCardItem(
                     PastelIconContainer(
                         icon = if (deposit.isHoliday) ModernIcons.UmbrellaHoliday else ModernIcons.Store,
                         accentColor = if (deposit.isHoliday) StatusAmber else MaterialTheme.colorScheme.primary,
-                        size = 40.dp,
-                        iconSize = 20.dp,
-                        cornerRadius = 12.dp
+                        size = 38.dp,
+                        iconSize = 19.dp,
+                        cornerRadius = 11.dp
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (deposit.deposit.stallName.isNotBlank()) deposit.deposit.stallName else strings.setoranLapakDefault,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.5.sp,
+                            fontSize = 14.5.sp,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = FormatUtils.formatDateDisplay(deposit.deposit.date, isEnglish),
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -606,11 +659,11 @@ fun DepositCardItem(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(StatusAmber.copy(alpha = 0.14f))
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .padding(horizontal = 9.dp, vertical = 3.5.dp)
                     ) {
                         Text(
                             text = strings.liburBadge,
-                            fontSize = 11.5.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = StatusAmber
                         )
@@ -621,20 +674,20 @@ fun DepositCardItem(
             }
 
             if (deposit.isHoliday) {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(StatusAmber.copy(alpha = 0.1f))
-                        .padding(12.dp)
+                        .padding(10.dp)
                 ) {
                     Icon(
                         imageVector = ModernIcons.UmbrellaHoliday,
                         contentDescription = null,
                         tint = StatusAmber,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -643,13 +696,13 @@ fun DepositCardItem(
                         } else {
                             strings.lapakLiburNoDelivery
                         },
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Medium
                     )
                 }
             } else {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 // Stat pills row: Dikirim, Terjual, Sisa
                 Row(
@@ -659,42 +712,42 @@ fun DepositCardItem(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(11.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .padding(horizontal = 9.dp, vertical = 7.dp)
                     ) {
                         Column {
-                            Text(text = strings.dikirim, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(text = "${deposit.totalSent}", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text(text = strings.dikirim, fontSize = 10.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            Text(text = "${deposit.totalSent}", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
                     }
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(11.dp))
                             .background(StatusGreen.copy(alpha = 0.10f))
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .padding(horizontal = 9.dp, vertical = 7.dp)
                     ) {
                         Column {
-                            Text(text = strings.terjual, fontSize = 11.sp, color = StatusGreen, fontWeight = FontWeight.Medium)
-                            Text(text = "${deposit.totalSold}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = StatusGreen)
+                            Text(text = strings.terjual, fontSize = 10.5.sp, color = StatusGreen, fontWeight = FontWeight.Medium, maxLines = 1)
+                            Text(text = "${deposit.totalSold}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = StatusGreen)
                         }
                     }
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(11.dp))
                             .background(StatusAmber.copy(alpha = 0.10f))
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .padding(horizontal = 9.dp, vertical = 7.dp)
                     ) {
                         Column {
-                            Text(text = strings.sisa, fontSize = 11.sp, color = StatusAmber, fontWeight = FontWeight.Medium)
-                            Text(text = "${deposit.totalRemaining}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = StatusAmber)
+                            Text(text = strings.sisa, fontSize = 10.5.sp, color = StatusAmber, fontWeight = FontWeight.Medium, maxLines = 1)
+                            Text(text = "${deposit.totalRemaining}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = StatusAmber)
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 // Financial Summary
                 Row(
@@ -705,12 +758,12 @@ fun DepositCardItem(
                     Column {
                         Text(
                             text = strings.totalTagihanLapak,
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = FormatUtils.formatRupiah(deposit.totalBill),
-                            fontSize = 15.5.sp,
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -720,12 +773,12 @@ fun DepositCardItem(
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
                                 text = strings.sisaTagihanLapak,
-                                fontSize = 11.sp,
+                                fontSize = 10.5.sp,
                                 color = StatusRed
                             )
                             Text(
                                 text = FormatUtils.formatRupiah(deposit.remainingBill),
-                                fontSize = 14.sp,
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = StatusRed
                             )
@@ -733,7 +786,7 @@ fun DepositCardItem(
                     } else if (deposit.paymentStatus == PaymentStatus.PAID_IN_FULL) {
                         Text(
                             text = strings.pembayaranLunas,
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = StatusGreen
                         )
@@ -742,12 +795,12 @@ fun DepositCardItem(
 
                 // Action button
                 if (!deposit.isSaleRecorded) {
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                     ModernPrimaryButton(
                         text = strings.inputHasilPenjualan,
                         icon = ModernIcons.SalesOutline,
                         onClick = onRecordSalesClick,
-                        height = 42.dp,
+                        height = 40.dp,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }

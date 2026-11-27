@@ -31,6 +31,7 @@ interface AppStrings {
     val totalUangDiterima: String
     val sisaTagihanLapak: String
     val sisaPiutang: String
+    val judulRiwayatDanLaporan: String
 
     // Beranda sections
     val setoranHariIni: String
@@ -224,6 +225,15 @@ interface AppStrings {
     val hargaProdukDiLapakTemplate: String
     val hargaOtomatisSaatSetoran: String
     val belumAdaMenuAktifUntukLapak: String
+    val belumDiisi: String
+    val isiHppDanHarga: String
+    val tambahProdukKeLapak: String
+    val produkDisetorLapakLabel: String
+    val belumAdaProdukDiLapak: String
+    val pilihProdukDisetor: String
+    val produkUnitTemplate: String
+    val hapusDariLapak: String
+    val hargaDiLapakKosongHint: String
     val labaPrefix: String
     val modalHppPrefix: String
     val fotoLapakOpsional: String
@@ -415,6 +425,44 @@ interface AppStrings {
     val konfirmasiKeluarJudul: String
     val konfirmasiKeluarDesc: String
     val keluarSekarang: String
+
+    // Operational Expenses, Capital & Net Profit
+    val pengeluaranOperasionalDanModal: String
+    val pengeluaranOperasionalDanModalDesc: String
+    val tambahPengeluaran: String
+    val kategoriPengeluaran: String
+    val kategoriOperasional: String
+    val kategoriModal: String
+    val judulPengeluaran: String
+    val judulPengeluaranHint: String
+    val nominalPengeluaran: String
+    val tanggalPengeluaran: String
+    val totalPengeluaranLabel: String
+    val totalBiayaOperasionalLabel: String
+    val totalModalBahanLabel: String
+    val belumAdaPengeluaran: String
+    val msgPengeluaranDitambahkan: String
+    val msgPengeluaranDihapus: String
+    val konfirmasiHapusPengeluaran: String
+    val hppTerjualLabel: String
+    val labaKotorLabel: String
+    val labaBersihLabel: String
+    val rumusLabaBersihHint: String
+
+    // 3-Format Report Download & Share
+    val unduhDanBagikan: String
+    val pilihFormatLaporan: String
+    val pilihFormatLaporanDesc: String
+    val formatPdfJudul: String
+    val formatPdfDesc: String
+    val formatExcelJudul: String
+    val formatExcelDesc: String
+    val formatGambarJudul: String
+    val formatGambarDesc: String
+    val simpanKePerangkat: String
+    val bagikanSekarang: String
+    val laporanTersimpanPrefix: String
+    val gagalMembuatLaporan: String
 }
 
 private object IndonesianStrings : AppStrings {
@@ -429,16 +477,17 @@ private object IndonesianStrings : AppStrings {
     override val tentangAplikasi = "Tentang Aplikasi"
 
     override val summaryTitle = "Ringkasan Usaha"
-    override val totalLapakDikirim = "Lapak Dikirim"
+    override val totalLapakDikirim = "Lapak Kirim"
     override val lapakUnit = "Lapak"
     override val totalHpp = "Total HPP"
-    override val totalDikirim = "Total Dikirim"
-    override val totalTerjual = "Total Terjual"
-    override val totalSisa = "Total Sisa"
+    override val totalDikirim = "Dikirim"
+    override val totalTerjual = "Terjual"
+    override val totalSisa = "Sisa"
     override val totalOmzet = "Total Omzet"
-    override val totalUangDiterima = "Uang Diterima"
-    override val sisaTagihanLapak = "Sisa Tagihan Lapak"
+    override val totalUangDiterima = "Diterima"
+    override val sisaTagihanLapak = "Sisa Tagihan"
     override val sisaPiutang = "Piutang"
+    override val judulRiwayatDanLaporan = "Riwayat & Laporan"
 
     override val setoranHariIni = "Setoran Hari Ini"
     override val belumAdaSetoranHariIni = "Belum ada setoran dicatat untuk tanggal ini"
@@ -623,9 +672,18 @@ private object IndonesianStrings : AppStrings {
     override val belumAdaLapakTerdaftarJudul = "Belum Ada Lapak Terdaftar"
     override val belumAdaLapakTerdaftarDesc = "Klik tombol 'Tambah Lapak' di bawah untuk membuat lapak jualan pertama Anda."
     override val statusLapakLabel = "Status Lapak:"
-    override val hargaProdukDiLapakTemplate = "Harga Produk di Lapak %s:"
+    override val hargaProdukDiLapakTemplate = "Harga Produk di %s:"
     override val hargaOtomatisSaatSetoran = "Harga di bawah otomatis digunakan saat setoran lapak ini"
     override val belumAdaMenuAktifUntukLapak = "Belum ada menu makanan aktif. Tambahkan menu di tab Daftar Menu terlebih dahulu."
+    override val belumDiisi = "Belum diisi"
+    override val isiHppDanHarga = "Isi HPP & Harga"
+    override val tambahProdukKeLapak = "Tambah Produk ke Lapak"
+    override val produkDisetorLapakLabel = "Produk yang Disetor ke Lapak:"
+    override val belumAdaProdukDiLapak = "Belum ada produk dipilih untuk lapak ini. Ketuk + Tambah Produk di bawah."
+    override val pilihProdukDisetor = "Pilih Produk yang Disetor ke Lapak:"
+    override val produkUnitTemplate = "%d produk"
+    override val hapusDariLapak = "Hapus produk dari lapak"
+    override val hargaDiLapakKosongHint = "%s (harga belum diisi)"
     override val labaPrefix = "Laba:"
     override val modalHppPrefix = "Modal (HPP):"
     override val fotoLapakOpsional = "Foto Lapak (Opsional)"
@@ -812,6 +870,42 @@ private object IndonesianStrings : AppStrings {
     override val konfirmasiKeluarJudul = "Keluar dari Akun?"
     override val konfirmasiKeluarDesc = "Data usaha Anda tersimpan aman di cloud dan akan muncul kembali saat masuk dengan akun ini di perangkat yang sama."
     override val keluarSekarang = "Keluar"
+
+    override val pengeluaranOperasionalDanModal = "Pengeluaran & Modal"
+    override val pengeluaranOperasionalDanModalDesc = "Catat biaya operasional harian & modal bahan"
+    override val tambahPengeluaran = "Catat Pengeluaran"
+    override val kategoriPengeluaran = "Kategori Pengeluaran"
+    override val kategoriOperasional = "Biaya Operasional"
+    override val kategoriModal = "Modal Bahan Baku"
+    override val judulPengeluaran = "Keperluan / Nama Pengeluaran"
+    override val judulPengeluaranHint = "Misal: Gas 3kg, minyak goreng, plastik"
+    override val nominalPengeluaran = "Nominal (Rp)"
+    override val tanggalPengeluaran = "Tanggal Pengeluaran"
+    override val totalPengeluaranLabel = "Total Pengeluaran"
+    override val totalBiayaOperasionalLabel = "Operasional"
+    override val totalModalBahanLabel = "Modal Bahan"
+    override val belumAdaPengeluaran = "Belum ada catatan pengeluaran untuk periode ini"
+    override val msgPengeluaranDitambahkan = "Pengeluaran \"%s\" berhasil dicatat"
+    override val msgPengeluaranDihapus = "Catatan pengeluaran dihapus"
+    override val konfirmasiHapusPengeluaran = "Hapus catatan pengeluaran ini?"
+    override val hppTerjualLabel = "HPP Terjual"
+    override val labaKotorLabel = "Laba Kotor"
+    override val labaBersihLabel = "Laba Bersih"
+    override val rumusLabaBersihHint = "Omzet − HPP Terjual − Pengeluaran Operasional & Modal"
+
+    override val unduhDanBagikan = "Unduh & Bagikan"
+    override val pilihFormatLaporan = "Unduh & Bagikan Laporan"
+    override val pilihFormatLaporanDesc = "Pilih format PDF, Excel (.xlsx), atau Gambar (.png) untuk disimpan atau dibagikan via WhatsApp"
+    override val formatPdfJudul = "Dokumen PDF (.pdf)"
+    override val formatPdfDesc = "Rapi & siap cetak lengkap dengan rincian laba bersih"
+    override val formatExcelJudul = "Spreadsheet Excel (.xlsx)"
+    override val formatExcelDesc = "Multi-sheet: Ringkasan, Transaksi, Pengeluaran"
+    override val formatGambarJudul = "Gambar Ringkasan (.png)"
+    override val formatGambarDesc = "Kartu visual ringkas siap kirim ke WhatsApp"
+    override val simpanKePerangkat = "Simpan"
+    override val bagikanSekarang = "Bagikan"
+    override val laporanTersimpanPrefix = "Laporan tersimpan:"
+    override val gagalMembuatLaporan = "Gagal membuat file laporan"
 }
 
 private object EnglishStrings : AppStrings {
@@ -826,16 +920,17 @@ private object EnglishStrings : AppStrings {
     override val tentangAplikasi = "About App"
 
     override val summaryTitle = "Business Summary"
-    override val totalLapakDikirim = "Stalls Delivered"
+    override val totalLapakDikirim = "Stalls Sent"
     override val lapakUnit = "Stalls"
-    override val totalHpp = "Total Cost (COGS)"
-    override val totalDikirim = "Total Sent"
-    override val totalTerjual = "Total Sold"
-    override val totalSisa = "Total Remaining"
-    override val totalOmzet = "Total Revenue"
-    override val totalUangDiterima = "Cash Received"
-    override val sisaTagihanLapak = "Remaining Bill"
+    override val totalHpp = "Total COGS"
+    override val totalDikirim = "Sent"
+    override val totalTerjual = "Sold"
+    override val totalSisa = "Remaining"
+    override val totalOmzet = "Revenue"
+    override val totalUangDiterima = "Received"
+    override val sisaTagihanLapak = "Unpaid Bill"
     override val sisaPiutang = "Receivables"
+    override val judulRiwayatDanLaporan = "History & Reports"
 
     override val setoranHariIni = "Today's Deposits"
     override val belumAdaSetoranHariIni = "No deposits recorded for this date"
@@ -1023,6 +1118,15 @@ private object EnglishStrings : AppStrings {
     override val hargaProdukDiLapakTemplate = "Product Prices at %s:"
     override val hargaOtomatisSaatSetoran = "Prices below are automatically used when recording deposits for this stall"
     override val belumAdaMenuAktifUntukLapak = "No active menu items yet. Add menu items in the Menu List tab first."
+    override val belumDiisi = "Not set"
+    override val isiHppDanHarga = "Set COGS & Price"
+    override val tambahProdukKeLapak = "Add Product to Stall"
+    override val produkDisetorLapakLabel = "Products Deposited at This Stall:"
+    override val belumAdaProdukDiLapak = "No products assigned to this stall yet. Tap + Add Product below."
+    override val pilihProdukDisetor = "Select Products Deposited at This Stall:"
+    override val produkUnitTemplate = "%d products"
+    override val hapusDariLapak = "Remove product from stall"
+    override val hargaDiLapakKosongHint = "%s (not set)"
     override val labaPrefix = "Profit:"
     override val modalHppPrefix = "Cost (COGS):"
     override val fotoLapakOpsional = "Stall Photo (Optional)"
@@ -1209,6 +1313,42 @@ private object EnglishStrings : AppStrings {
     override val konfirmasiKeluarJudul = "Sign Out of Account?"
     override val konfirmasiKeluarDesc = "Your business data stays safely synced in the cloud and will return when you sign back in on this device."
     override val keluarSekarang = "Sign Out"
+
+    override val pengeluaranOperasionalDanModal = "Expenses & Capital"
+    override val pengeluaranOperasionalDanModalDesc = "Track daily operational costs & raw material capital"
+    override val tambahPengeluaran = "Add Expense"
+    override val kategoriPengeluaran = "Expense Category"
+    override val kategoriOperasional = "Operational Cost"
+    override val kategoriModal = "Material Capital"
+    override val judulPengeluaran = "Expense Title / Item"
+    override val judulPengeluaranHint = "E.g., Gas cylinder, cooking oil, packaging"
+    override val nominalPengeluaran = "Amount"
+    override val tanggalPengeluaran = "Expense Date"
+    override val totalPengeluaranLabel = "Total Expenses"
+    override val totalBiayaOperasionalLabel = "Operational"
+    override val totalModalBahanLabel = "Material Capital"
+    override val belumAdaPengeluaran = "No expense records for this period yet"
+    override val msgPengeluaranDitambahkan = "Expense \"%s\" recorded"
+    override val msgPengeluaranDihapus = "Expense record deleted"
+    override val konfirmasiHapusPengeluaran = "Delete this expense record?"
+    override val hppTerjualLabel = "COGS Sold"
+    override val labaKotorLabel = "Gross Profit"
+    override val labaBersihLabel = "Net Profit"
+    override val rumusLabaBersihHint = "Revenue − COGS Sold − Operational & Material Expenses"
+
+    override val unduhDanBagikan = "Download & Share"
+    override val pilihFormatLaporan = "Download & Share Report"
+    override val pilihFormatLaporanDesc = "Choose PDF, Excel (.xlsx), or Image (.png) to save to your phone or share via WhatsApp"
+    override val formatPdfJudul = "PDF Document (.pdf)"
+    override val formatPdfDesc = "Clean printable report with revenue & net profit"
+    override val formatExcelJudul = "Excel Spreadsheet (.xlsx)"
+    override val formatExcelDesc = "Multi-sheet workbook: Summary, Transactions, Expenses"
+    override val formatGambarJudul = "Summary Image (.png)"
+    override val formatGambarDesc = "Visual summary card ready to share on WhatsApp"
+    override val simpanKePerangkat = "Save"
+    override val bagikanSekarang = "Share"
+    override val laporanTersimpanPrefix = "Report saved:"
+    override val gagalMembuatLaporan = "Failed to generate report file"
 }
 
 object TranslationHelper {

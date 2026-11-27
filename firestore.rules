@@ -141,6 +141,18 @@ service cloud.firestore {
              isValidTimestamp(data.updatedAt);
     }
 
+    function isValidExpense(data) {
+      return data.localId is int && data.localId >= 1 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.category in ['OPERASIONAL', 'MODAL'] &&
+             data.amount is number && data.amount >= 0 &&
+             data.date is string && data.date.size() >= 1 && data.date.size() <= 30 &&
+             data.notes is string && data.notes.size() <= 300 &&
+             data.createdAtMillis is int && data.createdAtMillis >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
     // === 1. ADMINS COLLECTION ===
     match /admins/{adminUid} {
       allow get: if isSignedIn() && isValidId(adminUid) && request.auth.uid == adminUid;
@@ -378,6 +390,33 @@ service cloud.firestore {
                            'amountPaid', 'paymentDate', 'paymentMethod', 'notes', 'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && isValidId(paymentId);
+      }
+
+      // === 3G. USER-SCOPED EXPENSES ===
+      match /expenses/{expenseId} {
+        allow get: if isOwner(userId) && isValidId(expenseId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         incoming().keys().hasAll([
+                           'localId', 'title', 'category', 'amount', 'date',
+                           'notes', 'createdAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'localId', 'title', 'category', 'amount', 'date',
+                           'notes', 'createdAtMillis', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidExpense(incoming());
+        allow update: if isOwner(userId) &&
+                         isValidId(expenseId) &&
+                         isValidExpense(incoming()) &&
+                         incoming().localId == existing().localId &&
+                         incoming().createdAtMillis == existing().createdAtMillis &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'category', 'amount', 'date', 'notes', 'updatedAt'
+                         ]);
+        allow delete: if isOwner(userId) && isValidId(expenseId);
       }
     }
   }

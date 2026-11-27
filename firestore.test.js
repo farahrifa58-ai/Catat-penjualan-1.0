@@ -474,4 +474,44 @@ test('user-scoped operational collections allow owner CRUD with validation and d
     aliceDb.collection('users').doc(ALICE_UID).collection('payments').where('depositId', '==', 1).get()
   );
   await assertSucceeds(payRef.delete());
+
+  // Expense CRUD + validation
+  const expRef = aliceDb.collection('users').doc(ALICE_UID).collection('expenses').doc('exp_1');
+  await assertSucceeds(
+    expRef.set({
+      localId: 1,
+      title: 'Beli Minyak Goreng 5L',
+      category: 'MODAL',
+      amount: 95000,
+      date: '2026-11-27',
+      notes: 'Belanja pagi',
+      createdAtMillis: Date.now(),
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Invalid category rejected
+  await assertFails(
+    aliceDb.collection('users').doc(ALICE_UID).collection('expenses').doc('exp_bad').set({
+      localId: 2,
+      title: 'Biaya Lain',
+      category: 'LAINNYA',
+      amount: 10000,
+      date: '2026-11-27',
+      notes: '',
+      createdAtMillis: Date.now(),
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Cross-user read/write denied on expenses
+  await assertFails(bobDb.collection('users').doc(ALICE_UID).collection('expenses').get());
+  await assertFails(bobDb.collection('users').doc(ALICE_UID).collection('expenses').doc('exp_1').delete());
+
+  // Owner list and delete succeed
+  await assertSucceeds(aliceDb.collection('users').doc(ALICE_UID).collection('expenses').get());
+  await assertSucceeds(expRef.delete());
 });
+

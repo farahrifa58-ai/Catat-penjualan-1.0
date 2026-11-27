@@ -3,6 +3,8 @@ package com.example.model
 import androidx.annotation.Keep
 import com.example.data.local.entity.DepositEntity
 import com.example.data.local.entity.DepositItemEntity
+import com.example.data.local.entity.ExpenseCategory
+import com.example.data.local.entity.ExpenseEntity
 import com.example.data.local.entity.MenuItemEntity
 import com.example.data.local.entity.PaymentEntity
 import com.example.data.local.entity.StallEntity
@@ -190,3 +192,29 @@ data class PaymentDoc(
         createdAt = if (createdAtMillis > 0L) createdAtMillis else (createdAt?.toDate()?.time ?: System.currentTimeMillis())
     )
 }
+
+@Keep
+@IgnoreExtraProperties
+data class ExpenseDoc(
+    @DocumentId val id: String = "",
+    val localId: Long = 0L,
+    val title: String = "",
+    val category: String = ExpenseCategory.OPERASIONAL,
+    val amount: Double = 0.0,
+    val date: String = "",
+    val notes: String = "",
+    val createdAtMillis: Long = 0L,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun toEntity(): ExpenseEntity = ExpenseEntity(
+        id = localId,
+        title = title,
+        category = if (category == ExpenseCategory.MODAL) ExpenseCategory.MODAL else ExpenseCategory.OPERASIONAL,
+        amount = amount,
+        date = date,
+        notes = notes,
+        createdAt = if (createdAtMillis > 0L) createdAtMillis else (createdAt?.toDate()?.time ?: System.currentTimeMillis())
+    )
+}
+

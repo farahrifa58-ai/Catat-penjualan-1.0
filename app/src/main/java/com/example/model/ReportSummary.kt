@@ -1,5 +1,9 @@
 package com.example.model
 
+import com.example.data.local.entity.ExpenseCategory
+import com.example.data.local.entity.ExpenseEntity
+import com.example.data.local.entity.MenuItemEntity
+
 data class MenuItemPerformance(
     val menuName: String,
     val totalSold: Int,
@@ -34,6 +38,13 @@ data class ReportSummary(
     val totalCashReceived: Double,
     val totalReceivable: Double,
     val totalDamaged: Int,
+    val totalCogs: Double = 0.0,
+    val totalOperationalExpense: Double = 0.0,
+    val totalCapitalExpense: Double = 0.0,
+    val totalExpenses: Double = 0.0,
+    val grossProfit: Double = totalRevenue - totalCogs,
+    val netProfit: Double = totalRevenue - totalCogs - totalExpenses,
+    val expensesList: List<ExpenseEntity> = emptyList(),
     val bestSellingItems: List<MenuItemPerformance>,
     val mostRemainingItems: List<MenuItemPerformance>,
     val stallPerformances: List<StallPerformance>,
@@ -44,7 +55,9 @@ data class ReportSummary(
             deposits: List<DepositWithDetails>,
             filterStallId: Long? = null,
             filterMenuName: String? = null,
-            defaultStallName: String = "Stall"
+            defaultStallName: String = "Stall",
+            menuItems: List<MenuItemEntity> = emptyList(),
+            expenses: List<ExpenseEntity> = emptyList()
         ): ReportSummary {
             var sent = 0
             var sold = 0
@@ -52,6 +65,10 @@ data class ReportSummary(
             var revenue = 0.0
             var cash = 0.0
             var damaged = 0
+            var cogs = 0.0
+
+            val menuById = menuItems.associateBy { it.id }
+            val menuByName = menuItems.associateBy { it.name.trim().lowercase() }
 
             val menuMap = mutableMapOf<String, MutablePerformance>()
             val dateTrendMap = mutableMapOf<String, MutableTrend>()
@@ -82,6 +99,10 @@ data class ReportSummary(
                         revenue += item.subtotalBill
                         damaged += item.damagedQty
 
+                        val unitHpp = (item.menuId?.let { menuById[it]?.hpp }
+                            ?: menuByName[item.menuName.trim().lowercase()]?.hpp) ?: 0.0
+                        cogs += item.quantitySold * unitHpp
+
                         trend.revenue += item.subtotalBill
                         trend.soldCount += item.quantitySold
 
@@ -104,6 +125,16 @@ data class ReportSummary(
             }
 
             val receivables = (revenue - cash).coerceAtLeast(0.0)
+
+            val operationalExpense = expenses
+                .filter { it.category != ExpenseCategory.MODAL }
+                .sumOf { it.amount }
+            val capitalExpense = expenses
+                .filter { it.category == ExpenseCategory.MODAL }
+                .sumOf { it.amount }
+            val totalExp = operationalExpense + capitalExpense
+            val gross = revenue - cogs
+            val net = revenue - cogs - totalExp
 
             val performances = menuMap.values.map {
                 MenuItemPerformance(
@@ -153,6 +184,13 @@ data class ReportSummary(
                 totalCashReceived = cash,
                 totalReceivable = receivables,
                 totalDamaged = damaged,
+                totalCogs = cogs,
+                totalOperationalExpense = operationalExpense,
+                totalCapitalExpense = capitalExpense,
+                totalExpenses = totalExp,
+                grossProfit = gross,
+                netProfit = net,
+                expensesList = expenses,
                 bestSellingItems = bestSelling,
                 mostRemainingItems = mostRemaining,
                 stallPerformances = stallList,

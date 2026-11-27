@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
-import android.content.Intent
-import androidx.compose.foundation.BorderStroke
+import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -21,6 +23,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -28,9 +33,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,6 +51,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -62,12 +70,16 @@ import com.example.ui.components.ModernIcons
 import com.example.ui.components.PastelIconContainer
 import com.example.ui.components.PaymentStatusChip
 import com.example.ui.components.StatCard
+import com.example.ui.components.neumorphicSurface
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusBlue
 import com.example.ui.theme.StatusGreen
 import com.example.ui.theme.StatusRed
 import com.example.ui.viewmodel.MainViewModel
 import com.example.util.FormatUtils
+import com.example.util.ReportExportFormat
+import com.example.util.ReportExportHelper
+import java.io.File
 
 enum class HistoryFilter {
     ALL,
@@ -87,15 +99,35 @@ fun HistoryScreen(
     val isEnglish = language == AppLanguage.ENGLISH
     val allDeposits by viewModel.allDeposits.collectAsStateWithLifecycle()
     val allStalls by viewModel.allStalls.collectAsStateWithLifecycle()
+    val allMenuItems by viewModel.allMenuItems.collectAsStateWithLifecycle()
+    val allExpenses by viewModel.allExpenses.collectAsStateWithLifecycle()
+    val businessProfile by viewModel.businessProfile.collectAsStateWithLifecycle()
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0: Riwayat, 1: Laporan
     var searchQuery by remember { mutableStateOf("") }
     var filterType by remember { mutableStateOf(HistoryFilter.ALL) }
     var selectedStallId by remember { mutableStateOf<Long?>(null) } // null = Semua Lapak
+    var showExportDialog by remember { mutableStateOf(false) }
+    var pendingSafExport by remember { mutableStateOf<Pair<File, ReportExportFormat>?>(null) }
+
+    val createDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { targetUri: Uri? ->
+        val pending = pendingSafExport
+        if (targetUri != null && pending != null) {
+            val ok = ReportExportHelper.copyFileToUri(context, pending.first, targetUri)
+            if (ok) {
+                viewModel.emitMessage("${strings.laporanTersimpanPrefix} ${pending.first.name}")
+            } else {
+                viewModel.emitMessage(strings.gagalMembuatLaporan)
+            }
+        }
+        pendingSafExport = null
+    }
 
     val todayIso = FormatUtils.getTodayDateIso()
 
-    val filteredDeposits = remember(allDeposits, filterType, searchQuery, selectedStallId) {
+    val filteredDeposits = remember(allDeposits, filterType, searchQuery, selectedStallId, todayIso) {
         allDeposits.filter { dep ->
             val matchSearch = searchQuery.isBlank() ||
                     dep.deposit.stallName.contains(searchQuery, ignoreCase = true) ||
@@ -114,11 +146,88 @@ fun HistoryScreen(
         }
     }
 
-    val reportSummary = remember(filteredDeposits, selectedStallId, strings.lapak) {
-        ReportSummary.calculate(filteredDeposits, filterStallId = selectedStallId, defaultStallName = strings.lapak)
+    val filteredExpenses = remember(allExpenses, filterType, todayIso) {
+        allExpenses.filter { exp ->
+            when (filterType) {
+                HistoryFilter.ALL -> true
+                HistoryFilter.TODAY -> exp.date == todayIso
+                HistoryFilter.WEEK -> exp.date >= FormatUtils.shiftDays(todayIso, -7)
+                HistoryFilter.MONTH -> exp.date.take(7) == todayIso.take(7)
+            }
+        }
     }
 
-    val subtleBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
+    val reportSummary = remember(
+        filteredDeposits,
+        selectedStallId,
+        strings.lapak,
+        allMenuItems,
+        filteredExpenses
+    ) {
+        ReportSummary.calculate(
+            deposits = filteredDeposits,
+            filterStallId = selectedStallId,
+            defaultStallName = strings.lapak,
+            menuItems = allMenuItems,
+            expenses = filteredExpenses
+        )
+    }
+
+    val periodLabel = when (filterType) {
+        HistoryFilter.ALL -> strings.filterSemua
+        HistoryFilter.TODAY -> strings.filterHariIni
+        HistoryFilter.WEEK -> strings.filterMingguIni
+        HistoryFilter.MONTH -> strings.filterBulanIni
+    }
+    val stallFilterLabel = selectedStallId?.let { id ->
+        allStalls.find { it.id == id }?.name
+    } ?: strings.semuaLapak
+
+    fun handleExport(format: ReportExportFormat, shareDirectly: Boolean) {
+        try {
+            val file = ReportExportHelper.generateReportFile(
+                context = context,
+                format = format,
+                businessProfile = businessProfile,
+                periodLabel = periodLabel,
+                stallFilterLabel = stallFilterLabel,
+                summary = reportSummary,
+                deposits = filteredDeposits,
+                expenses = filteredExpenses,
+                strings = strings,
+                isEnglish = isEnglish
+            )
+            if (shareDirectly) {
+                showExportDialog = false
+                ReportExportHelper.shareReportFile(
+                    context = context,
+                    file = file,
+                    format = format,
+                    businessProfile = businessProfile,
+                    periodLabel = periodLabel,
+                    summary = reportSummary,
+                    strings = strings
+                )
+            } else {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val savedUri = ReportExportHelper.saveReportToMediaStoreQPlus(context, file, format)
+                    showExportDialog = false
+                    if (savedUri != null) {
+                        viewModel.emitMessage("${strings.laporanTersimpanPrefix} ${file.name}")
+                    } else {
+                        viewModel.emitMessage(strings.gagalMembuatLaporan)
+                    }
+                } else {
+                    showExportDialog = false
+                    pendingSafExport = file to format
+                    createDocumentLauncher.launch(file.name)
+                }
+            }
+        } catch (_: Exception) {
+            showExportDialog = false
+            viewModel.emitMessage(strings.gagalMembuatLaporan)
+        }
+    }
 
     Column(modifier = modifier.fillMaxSize()) {
         // Tab Row: [Riwayat Transaksi] | [Laporan Usaha]
@@ -132,9 +241,9 @@ fun HistoryScreen(
                 onClick = { selectedTab = 0 },
                 text = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(ModernIcons.HistoryOutline, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Icon(ModernIcons.HistoryOutline, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = strings.tabRiwayat, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(text = strings.tabRiwayat, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 },
                 modifier = Modifier.testTag("tab_history")
@@ -144,22 +253,22 @@ fun HistoryScreen(
                 onClick = { selectedTab = 1 },
                 text = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(ModernIcons.BarChart3, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Icon(ModernIcons.BarChart3, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(text = strings.tabLaporan, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(text = strings.tabLaporan, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 },
                 modifier = Modifier.testTag("tab_report")
             )
         }
 
-        // Sleek Rounded-Full Capsule Filter Chips Bar
+        // Sleek Soft Neumorphic Filter Chips Bar
         Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(top = 10.dp, bottom = 10.dp)
+                .background(MaterialTheme.colorScheme.background)
+                .padding(top = 8.dp, bottom = 8.dp)
         ) {
             // Row 1: Stall Filter Pills
             Row(
@@ -167,7 +276,7 @@ fun HistoryScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 14.dp)
             ) {
                 ModernFilterPill(
                     label = strings.semuaLapak,
@@ -191,7 +300,7 @@ fun HistoryScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 14.dp)
             ) {
                 ModernFilterPill(
                     label = strings.filterSemua,
@@ -232,8 +341,8 @@ fun HistoryScreen(
             // === TAB 1: RIWAYAT TRANSAKSI ===
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 40.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 36.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Search Field
                 item {
@@ -246,7 +355,7 @@ fun HistoryScreen(
                                 ModernIcons.Search,
                                 contentDescription = "Search",
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         },
                         trailingIcon = {
@@ -267,39 +376,39 @@ fun HistoryScreen(
                 if (filteredDeposits.isEmpty()) {
                     item {
                         Card(
-                            shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = subtleBorder,
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 12.dp)
+                                .padding(vertical = 8.dp)
+                                .neumorphicSurface(cornerRadius = 16.dp)
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(32.dp)
+                                    .padding(28.dp)
                             ) {
                                 PastelIconContainer(
                                     icon = ModernIcons.SalesOutline,
                                     accentColor = MaterialTheme.colorScheme.primary,
-                                    size = 60.dp,
-                                    iconSize = 28.dp,
-                                    cornerRadius = 16.dp
+                                    size = 54.dp,
+                                    iconSize = 25.dp,
+                                    cornerRadius = 15.dp
                                 )
-                                Spacer(modifier = Modifier.height(14.dp))
+                                Spacer(modifier = Modifier.height(12.dp))
                                 Text(
                                     text = strings.belumAdaRiwayatTransaksi,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp,
+                                    fontSize = 15.sp,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = strings.tidakAdaAktivitas,
-                                    fontSize = 13.sp,
+                                    fontSize = 12.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center
                                 )
@@ -318,11 +427,11 @@ fun HistoryScreen(
                 }
             }
         } else {
-            // === TAB 2: LAPORAN USAHA & MULTI-LAPAK ===
+            // === TAB 2: LAPORAN USAHA & MULTI-LAPAK + 3-FORMAT DOWNLOAD/SHARE ===
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 40.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 36.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 item {
                     Row(
@@ -336,7 +445,7 @@ fun HistoryScreen(
                                     val sName = allStalls.find { it.id == selectedStallId }?.name ?: ""
                                     "${strings.laporanPrefix} $sName"
                                 } else strings.tabLaporan,
-                                fontSize = 17.sp,
+                                fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onBackground,
                                 maxLines = 1,
@@ -344,41 +453,57 @@ fun HistoryScreen(
                             )
                             Text(
                                 text = strings.transaksiTerfilterTemplate.format(filteredDeposits.size),
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
-                        OutlinedButton(
-                            onClick = {
-                                val csv = generateCsvReport(filteredDeposits, strings)
-                                val sendIntent = Intent().apply {
-                                    action = Intent.ACTION_SEND
-                                    putExtra(Intent.EXTRA_TEXT, csv)
-                                    type = "text/plain"
-                                }
-                                val shareIntent = Intent.createChooser(sendIntent, strings.bagikanLaporan)
-                                context.startActivity(shareIntent)
-                            },
+                        Spacer(modifier = Modifier.width(8.dp))
+
+                        Surface(
+                            onClick = { showExportDialog = true },
                             shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                            modifier = Modifier.testTag("report_export_csv_button")
+                            color = Color.Transparent,
+                            modifier = Modifier
+                                .height(38.dp)
+                                .neumorphicSurface(
+                                    cornerRadius = 12.dp,
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    elevationScale = 0.75f
+                                )
+                                .testTag("report_export_menu_button")
                         ) {
-                            Icon(ModernIcons.Share2, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(strings.eksporCsv, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = ModernIcons.Download,
+                                    contentDescription = strings.unduhDanBagikan,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = strings.unduhDanBagikan,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                            }
                         }
                     }
                 }
 
-                // Summary Numbers Grid with Pastel Modern Icons
+                // Summary Numbers Grid (Compact Soft Neumorphic Cards)
                 item {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatCard(
                             title = strings.totalDikirim,
                             value = "${reportSummary.totalSent} ${strings.itemUnit}",
                             icon = ModernIcons.TruckOutline,
                             iconTint = MaterialTheme.colorScheme.primary,
+                            compact = true,
                             modifier = Modifier.weight(1f)
                         )
                         StatCard(
@@ -386,18 +511,20 @@ fun HistoryScreen(
                             value = "${reportSummary.totalSold} ${strings.itemUnit}",
                             icon = ModernIcons.ShoppingBag,
                             iconTint = StatusGreen,
+                            compact = true,
                             modifier = Modifier.weight(1f)
                         )
                     }
                 }
 
                 item {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatCard(
                             title = strings.totalOmzet,
                             value = FormatUtils.formatRupiah(reportSummary.totalRevenue),
                             icon = ModernIcons.Coins,
                             iconTint = StatusGreen,
+                            compact = true,
                             modifier = Modifier.weight(1f)
                         )
                         StatCard(
@@ -405,18 +532,20 @@ fun HistoryScreen(
                             value = FormatUtils.formatRupiah(reportSummary.totalCashReceived),
                             icon = ModernIcons.Wallet,
                             iconTint = StatusBlue,
+                            compact = true,
                             modifier = Modifier.weight(1f)
                         )
                     }
                 }
 
                 item {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatCard(
                             title = strings.sisaPiutang,
                             value = FormatUtils.formatRupiah(reportSummary.totalReceivable),
                             icon = ModernIcons.SalesOutline,
                             iconTint = if (reportSummary.totalReceivable > 0) StatusRed else StatusGreen,
+                            compact = true,
                             modifier = Modifier.weight(1f)
                         )
                         StatCard(
@@ -424,32 +553,176 @@ fun HistoryScreen(
                             value = "${reportSummary.totalDamaged} ${strings.itemUnit}",
                             icon = ModernIcons.AlertTriangle,
                             iconTint = StatusAmber,
+                            compact = true,
                             modifier = Modifier.weight(1f)
                         )
+                    }
+                }
+
+                item {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatCard(
+                            title = strings.hppTerjualLabel,
+                            value = FormatUtils.formatRupiah(reportSummary.totalCogs),
+                            icon = ModernIcons.PackageBox,
+                            iconTint = Color(0xFF0F766E),
+                            compact = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        StatCard(
+                            title = strings.totalPengeluaranLabel,
+                            value = FormatUtils.formatRupiah(reportSummary.totalExpenses),
+                            icon = ModernIcons.ReceiptText,
+                            iconTint = StatusAmber,
+                            compact = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                // Net Profit Highlighted Neumorphic Card (Laba Bersih otomatis potong HPP & Pengeluaran)
+                item {
+                    val isPositive = reportSummary.netProfit >= 0
+                    val netColor = if (isPositive) StatusGreen else StatusRed
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .neumorphicSurface(
+                                cornerRadius = 16.dp,
+                                accentBorderColor = netColor.copy(alpha = 0.35f)
+                            )
+                            .testTag("report_net_profit_card")
+                    ) {
+                        Column(modifier = Modifier.padding(13.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    PastelIconContainer(
+                                        icon = ModernIcons.TrendingUp,
+                                        accentColor = netColor,
+                                        size = 38.dp,
+                                        iconSize = 19.dp,
+                                        cornerRadius = 11.dp
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        Text(
+                                            text = strings.labaBersihLabel,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Text(
+                                            text = strings.rumusLabaBersihHint,
+                                            fontSize = 10.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = FormatUtils.formatRupiah(reportSummary.netProfit),
+                                    fontSize = 16.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = netColor
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                                ) {
+                                    Column {
+                                        Text(strings.labaKotorLabel, fontSize = 9.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(
+                                            text = FormatUtils.formatRupiah(reportSummary.grossProfit),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(StatusAmber.copy(alpha = 0.1f))
+                                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                                ) {
+                                    Column {
+                                        Text(strings.totalBiayaOperasionalLabel, fontSize = 9.5.sp, color = StatusAmber)
+                                        Text(
+                                            text = FormatUtils.formatRupiah(reportSummary.totalOperationalExpense),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = StatusAmber,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(StatusRed.copy(alpha = 0.1f))
+                                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                                ) {
+                                    Column {
+                                        Text(strings.totalModalBahanLabel, fontSize = 9.5.sp, color = StatusRed)
+                                        Text(
+                                            text = FormatUtils.formatRupiah(reportSummary.totalCapitalExpense),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = StatusRed,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
                 // Performance Breakdown Per Lapak
                 if (reportSummary.stallPerformances.isNotEmpty()) {
                     item {
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = strings.laporanPerLapak,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
+                            fontSize = 15.sp,
                             color = MaterialTheme.colorScheme.onBackground
                         )
                     }
 
                     items(reportSummary.stallPerformances, key = { "stall_perf_${it.stallName}" }) { stallPerf ->
                         Card(
-                            shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = subtleBorder,
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .neumorphicSurface(cornerRadius = 16.dp, elevationScale = 0.8f)
                         ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
+                            Column(modifier = Modifier.padding(12.dp)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -459,15 +732,15 @@ fun HistoryScreen(
                                         PastelIconContainer(
                                             icon = ModernIcons.Store,
                                             accentColor = MaterialTheme.colorScheme.primary,
-                                            size = 38.dp,
-                                            iconSize = 19.dp,
-                                            cornerRadius = 11.dp
+                                            size = 34.dp,
+                                            iconSize = 17.dp,
+                                            cornerRadius = 10.dp
                                         )
-                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Spacer(modifier = Modifier.width(9.dp))
                                         Text(
                                             text = stallPerf.stallName,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 15.sp,
+                                            fontSize = 14.sp,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -477,12 +750,12 @@ fun HistoryScreen(
                                     Text(
                                         text = FormatUtils.formatRupiah(stallPerf.revenue),
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp,
+                                        fontSize = 14.sp,
                                         color = StatusGreen
                                     )
                                 }
 
-                                Spacer(modifier = Modifier.height(8.dp))
+                                Spacer(modifier = Modifier.height(6.dp))
 
                                 Row(
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -490,30 +763,30 @@ fun HistoryScreen(
                                 ) {
                                     Text(
                                         text = "${strings.kirimSingkat}: ${stallPerf.totalSent} • ${strings.jualSingkat}: ${stallPerf.totalSold} • ${strings.sisa}: ${stallPerf.totalRemaining}",
-                                        fontSize = 12.sp,
+                                        fontSize = 11.5.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     if (stallPerf.receivable > 0) {
                                         Text(
                                             text = "${strings.sisaPiutang}: ${FormatUtils.formatRupiah(stallPerf.receivable)}",
-                                            fontSize = 12.sp,
+                                            fontSize = 11.5.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = StatusRed
                                         )
                                     } else {
                                         Text(
                                             text = strings.statusLunas,
-                                            fontSize = 12.sp,
+                                            fontSize = 11.5.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = StatusGreen
                                         )
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = "${strings.menuTerlarisPerLapak}: ${stallPerf.topMenuName}",
-                                    fontSize = 12.sp,
+                                    fontSize = 11.5.sp,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -525,20 +798,21 @@ fun HistoryScreen(
                 // Sales Trend Chart
                 item {
                     Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = subtleBorder,
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .neumorphicSurface(cornerRadius = 16.dp)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
+                        Column(modifier = Modifier.padding(14.dp)) {
                             Text(
                                 text = strings.grafikPenjualan,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
+                                fontSize = 14.5.sp,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            Spacer(modifier = Modifier.height(14.dp))
+                            Spacer(modifier = Modifier.height(12.dp))
 
                             if (reportSummary.dailyTrends.isEmpty()) {
                                 Text(
@@ -549,12 +823,13 @@ fun HistoryScreen(
                             } else {
                                 val trends = reportSummary.dailyTrends
                                 val maxRev = trends.maxOfOrNull { it.revenue }?.coerceAtLeast(1.0) ?: 1.0
+                                val barColor = MaterialTheme.colorScheme.primary
 
                                 Column {
                                     Canvas(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(140.dp)
+                                            .height(130.dp)
                                             .padding(horizontal = 8.dp)
                                     ) {
                                         val barCount = trends.size
@@ -570,7 +845,7 @@ fun HistoryScreen(
                                             val top = totalHeight - barHeight
 
                                             drawRoundRect(
-                                                color = Color(0xFF1F7A46),
+                                                color = barColor,
                                                 topLeft = Offset(left, top),
                                                 size = Size(barWidth, barHeight),
                                                 cornerRadius = CornerRadius(8f, 8f)
@@ -603,37 +878,38 @@ fun HistoryScreen(
                     Text(
                         text = strings.menuTerlaris,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp,
+                        fontSize = 15.sp,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                 }
 
                 items(reportSummary.bestSellingItems.take(5)) { perf ->
                     Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = subtleBorder,
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        shape = RoundedCornerShape(15.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .neumorphicSurface(cornerRadius = 15.dp, elevationScale = 0.75f)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(14.dp)
+                                .padding(12.dp)
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = perf.menuName,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 14.sp,
+                                    fontSize = 13.5.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "${strings.totalTerjual}: ${perf.totalSold} ${strings.itemUnit} • ${strings.totalOmzet}: ${FormatUtils.formatRupiah(perf.revenue)}",
-                                    fontSize = 12.sp,
+                                    fontSize = 11.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -642,11 +918,161 @@ fun HistoryScreen(
                             Text(
                                 text = "${perf.totalSold}",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
+                                fontSize = 15.sp,
                                 color = StatusGreen
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // 3-Format Download & Share Modal Dialog (PDF, Excel .xlsx, Image .png)
+    if (showExportDialog) {
+        AlertDialog(
+            onDismissRequest = { showExportDialog = false },
+            title = {
+                Text(
+                    text = strings.pilihFormatLaporan,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = strings.pilihFormatLaporanDesc,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    ExportFormatOptionCard(
+                        title = strings.formatPdfJudul,
+                        subtitle = strings.formatPdfDesc,
+                        icon = ModernIcons.FileText,
+                        accentColor = Color(0xFFDC2626),
+                        saveLabel = strings.simpanKePerangkat,
+                        shareLabel = strings.bagikanSekarang,
+                        onSave = { handleExport(ReportExportFormat.PDF, shareDirectly = false) },
+                        onShare = { handleExport(ReportExportFormat.PDF, shareDirectly = true) },
+                        testTagPrefix = "export_pdf"
+                    )
+
+                    ExportFormatOptionCard(
+                        title = strings.formatExcelJudul,
+                        subtitle = strings.formatExcelDesc,
+                        icon = ModernIcons.FileSpreadsheet,
+                        accentColor = StatusGreen,
+                        saveLabel = strings.simpanKePerangkat,
+                        shareLabel = strings.bagikanSekarang,
+                        onSave = { handleExport(ReportExportFormat.XLSX, shareDirectly = false) },
+                        onShare = { handleExport(ReportExportFormat.XLSX, shareDirectly = true) },
+                        testTagPrefix = "export_xlsx"
+                    )
+
+                    ExportFormatOptionCard(
+                        title = strings.formatGambarJudul,
+                        subtitle = strings.formatGambarDesc,
+                        icon = ModernIcons.ImageDown,
+                        accentColor = StatusBlue,
+                        saveLabel = strings.simpanKePerangkat,
+                        shareLabel = strings.bagikanSekarang,
+                        onSave = { handleExport(ReportExportFormat.PNG, shareDirectly = false) },
+                        onShare = { handleExport(ReportExportFormat.PNG, shareDirectly = true) },
+                        testTagPrefix = "export_png"
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showExportDialog = false }) {
+                    Text(strings.tutup)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ExportFormatOptionCard(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    accentColor: Color,
+    saveLabel: String,
+    shareLabel: String,
+    onSave: () -> Unit,
+    onShare: () -> Unit,
+    testTagPrefix: String
+) {
+    Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .neumorphicSurface(cornerRadius = 14.dp, elevationScale = 0.65f)
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PastelIconContainer(
+                    icon = icon,
+                    accentColor = accentColor,
+                    size = 36.dp,
+                    iconSize = 18.dp,
+                    cornerRadius = 10.dp
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = subtitle,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                OutlinedButton(
+                    onClick = onSave,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .testTag("${testTagPrefix}_save")
+                ) {
+                    Icon(ModernIcons.Download, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(saveLabel, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                }
+
+                Button(
+                    onClick = onShare,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = accentColor, contentColor = Color.White),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(34.dp)
+                        .testTag("${testTagPrefix}_share")
+                ) {
+                    Icon(ModernIcons.Share2, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(shareLabel, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -656,22 +1082,22 @@ fun HistoryScreen(
 @Composable
 fun HistoryItemCard(
     deposit: DepositWithDetails,
-    strings: com.example.model.AppStrings,
+    strings: AppStrings,
     isEnglish: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
         onClick = onClick,
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = modifier
             .fillMaxWidth()
+            .neumorphicSurface(cornerRadius = 16.dp, elevationScale = 0.85f)
             .testTag("history_item_card_${deposit.deposit.id}")
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -681,16 +1107,16 @@ fun HistoryItemCard(
                     PastelIconContainer(
                         icon = if (deposit.isHoliday) ModernIcons.UmbrellaHoliday else ModernIcons.Store,
                         accentColor = if (deposit.isHoliday) StatusAmber else MaterialTheme.colorScheme.primary,
-                        size = 40.dp,
-                        iconSize = 19.dp,
-                        cornerRadius = 12.dp
+                        size = 38.dp,
+                        iconSize = 18.dp,
+                        cornerRadius = 11.dp
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (deposit.deposit.stallName.isNotBlank()) deposit.deposit.stallName else strings.setoranLapakDefault,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.5.sp,
+                            fontSize = 14.5.sp,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -705,7 +1131,7 @@ fun HistoryItemCard(
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = FormatUtils.formatDateDisplay(deposit.deposit.date, isEnglish),
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -721,11 +1147,11 @@ fun HistoryItemCard(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
                             .background(StatusAmber.copy(alpha = 0.14f))
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                            .padding(horizontal = 9.dp, vertical = 3.dp)
                     ) {
                         Text(
                             text = strings.liburBadge,
-                            fontSize = 11.5.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = StatusAmber
                         )
@@ -736,20 +1162,20 @@ fun HistoryItemCard(
             }
 
             if (deposit.isHoliday) {
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(StatusAmber.copy(alpha = 0.1f))
-                        .padding(10.dp)
+                        .padding(9.dp)
                 ) {
                     Icon(
                         imageVector = ModernIcons.UmbrellaHoliday,
                         contentDescription = null,
                         tint = StatusAmber,
-                        modifier = Modifier.size(17.dp)
+                        modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -758,30 +1184,30 @@ fun HistoryItemCard(
                         } else {
                             strings.lapakLiburHistoryNoDeposit
                         },
-                        fontSize = 12.sp,
+                        fontSize = 11.5.sp,
                         color = MaterialTheme.colorScheme.onSurface,
                         fontWeight = FontWeight.Medium
                     )
                 }
             } else {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(9.dp))
 
                 // 3-Column Pill Box: Kirim | Terjual | Sisa
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(9.dp))
                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                            .padding(vertical = 7.dp, horizontal = 4.dp)
+                            .padding(vertical = 5.dp, horizontal = 4.dp)
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(text = strings.kirimSingkat, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(text = "${deposit.totalSent}", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(text = "${deposit.totalSent}", fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
                         }
                     }
 
@@ -789,13 +1215,13 @@ fun HistoryItemCard(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(9.dp))
                             .background(StatusGreen.copy(alpha = 0.11f))
-                            .padding(vertical = 7.dp, horizontal = 4.dp)
+                            .padding(vertical = 5.dp, horizontal = 4.dp)
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(text = strings.terjual, fontSize = 10.sp, color = StatusGreen, fontWeight = FontWeight.SemiBold)
-                            Text(text = "${deposit.totalSold}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = StatusGreen)
+                            Text(text = "${deposit.totalSold}", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = StatusGreen)
                         }
                     }
 
@@ -803,18 +1229,18 @@ fun HistoryItemCard(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(9.dp))
                             .background(StatusAmber.copy(alpha = 0.12f))
-                            .padding(vertical = 7.dp, horizontal = 4.dp)
+                            .padding(vertical = 5.dp, horizontal = 4.dp)
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(text = strings.sisa, fontSize = 10.sp, color = StatusAmber, fontWeight = FontWeight.SemiBold)
-                            Text(text = "${deposit.totalRemaining}", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = StatusAmber)
+                            Text(text = "${deposit.totalRemaining}", fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = StatusAmber)
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 // Financial Summary Bar & Arrow
                 Row(
@@ -822,21 +1248,21 @@ fun HistoryItemCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "${strings.tagihanLabel}: ${FormatUtils.formatRupiah(deposit.totalBill)}",
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
                             text = "${strings.dibayarPrefix} ${FormatUtils.formatRupiah(deposit.totalPaid)}" +
                                     if (deposit.remainingBill > 0) " • ${strings.sisaPiutang}: ${FormatUtils.formatRupiah(deposit.remainingBill)}" else " • ${strings.statusLunas}",
-                            fontSize = 11.sp,
+                            fontSize = 10.5.sp,
                             fontWeight = FontWeight.Medium,
                             color = if (deposit.remainingBill > 0) StatusRed else StatusGreen,
                             maxLines = 1,
@@ -845,13 +1271,13 @@ fun HistoryItemCard(
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(text = strings.detailLabel, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                        Text(text = strings.detailLabel, fontSize = 11.5.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
                         Spacer(modifier = Modifier.width(2.dp))
                         Icon(
                             imageVector = ModernIcons.ChevronRight,
                             contentDescription = strings.detailLabel,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                 }

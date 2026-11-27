@@ -37,6 +37,7 @@ import com.example.ui.screens.AboutScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.DepositScreen
 import com.example.ui.screens.DetailTransactionScreen
+import com.example.ui.screens.ExpenseScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MenuScreen
@@ -156,6 +157,7 @@ fun CatatJualanApp(
         when (currentScreen) {
             ScreenDestination.TENTANG -> viewModel.navigateTo(ScreenDestination.PENGATURAN)
             ScreenDestination.TUTORIAL -> viewModel.navigateTo(ScreenDestination.PENGATURAN)
+            ScreenDestination.PENGELUARAN -> viewModel.navigateTo(ScreenDestination.PENGATURAN)
             ScreenDestination.PENGATURAN -> viewModel.navigateTo(ScreenDestination.BERANDA)
             ScreenDestination.DETAIL_TRANSAKSI -> viewModel.navigateTo(ScreenDestination.RIWAYAT)
             ScreenDestination.LAPAK -> viewModel.navigateTo(ScreenDestination.PENGATURAN)
@@ -166,6 +168,7 @@ fun CatatJualanApp(
 
     val isSubScreen = currentScreen in listOf(
         ScreenDestination.PENGATURAN,
+        ScreenDestination.PENGELUARAN,
         ScreenDestination.TENTANG,
         ScreenDestination.TUTORIAL,
         ScreenDestination.DETAIL_TRANSAKSI,
@@ -183,6 +186,7 @@ fun CatatJualanApp(
                     when (currentScreen) {
                         ScreenDestination.TENTANG -> viewModel.navigateTo(ScreenDestination.PENGATURAN)
                         ScreenDestination.TUTORIAL -> viewModel.navigateTo(ScreenDestination.PENGATURAN)
+                        ScreenDestination.PENGELUARAN -> viewModel.navigateTo(ScreenDestination.PENGATURAN)
                         ScreenDestination.PENGATURAN -> viewModel.navigateTo(ScreenDestination.BERANDA)
                         ScreenDestination.DETAIL_TRANSAKSI -> viewModel.navigateTo(ScreenDestination.RIWAYAT)
                         ScreenDestination.LAPAK -> viewModel.navigateTo(ScreenDestination.PENGATURAN)
@@ -226,9 +230,11 @@ fun CatatJualanApp(
                         viewModel = viewModel,
                         authProfile = authProfile,
                         onSignOut = onSignOut,
+                        onOpenExpenses = { viewModel.navigateTo(ScreenDestination.PENGELUARAN) },
                         onOpenTutorial = { viewModel.navigateTo(ScreenDestination.TUTORIAL) },
                         onOpenAbout = { viewModel.navigateTo(ScreenDestination.TENTANG) }
                     )
+                    ScreenDestination.PENGELUARAN -> ExpenseScreen(viewModel = viewModel)
                     ScreenDestination.TUTORIAL -> TutorialScreen(viewModel = viewModel)
                     ScreenDestination.TENTANG -> AboutScreen(viewModel = viewModel)
                     ScreenDestination.DETAIL_TRANSAKSI -> DetailTransactionScreen(

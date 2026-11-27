@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -30,19 +29,27 @@ fun StatCard(
     icon: ImageVector,
     iconTint: Color,
     containerColor: Color = MaterialTheme.colorScheme.surface,
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val radius = if (compact) 15.dp else 17.dp
     Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
-        modifier = modifier
+        shape = RoundedCornerShape(radius),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier = modifier.neumorphicSurface(
+            cornerRadius = radius,
+            containerColor = containerColor,
+            elevationScale = if (compact) 0.78f else 0.9f
+        )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp)
+                .padding(
+                    horizontal = if (compact) 10.dp else 13.dp,
+                    vertical = if (compact) 9.dp else 12.dp
+                )
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically
@@ -50,27 +57,30 @@ fun StatCard(
                 PastelIconContainer(
                     icon = icon,
                     accentColor = iconTint,
-                    size = 38.dp,
-                    iconSize = 19.dp,
-                    cornerRadius = 12.dp
+                    size = if (compact) 28.dp else 34.dp,
+                    iconSize = if (compact) 15.dp else 17.dp,
+                    cornerRadius = if (compact) 9.dp else 11.dp
                 )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(if (compact) 7.dp else 9.dp))
                 Text(
                     text = title,
-                    fontSize = 12.sp,
+                    fontSize = if (compact) 11.sp else 11.5.sp,
+                    letterSpacing = (-0.2).sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(if (compact) 5.dp else 8.dp))
             Text(
                 text = value,
-                fontSize = 17.sp,
+                fontSize = if (compact) 14.5.sp else 16.sp,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }

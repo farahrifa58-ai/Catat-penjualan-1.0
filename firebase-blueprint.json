@@ -174,6 +174,23 @@
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
       },
       "required": ["localId", "depositId", "amountPaid", "paymentDate", "paymentMethod", "notes", "createdAtMillis", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "User-scoped operational or production capital expense record.",
+      "type": "object",
+      "properties": {
+        "localId": { "type": "integer", "description": "Stable numeric ID" },
+        "title": { "type": "string", "description": "Expense description/title" },
+        "category": { "type": "string", "enum": ["OPERASIONAL", "MODAL"], "description": "Expense category" },
+        "amount": { "type": "number", "description": "Expense amount" },
+        "date": { "type": "string", "description": "ISO date YYYY-MM-DD" },
+        "notes": { "type": "string", "description": "Optional notes" },
+        "createdAtMillis": { "type": "integer", "description": "Creation epoch milliseconds" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["localId", "title", "category", "amount", "date", "notes", "createdAtMillis", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -212,6 +229,10 @@
     "/users/{userId}/payments/{paymentId}": {
       "schema": { "$ref": "#/entities/Payment" },
       "description": "User-scoped payment records"
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "User-scoped operational and capital expense records"
     }
   }
 }

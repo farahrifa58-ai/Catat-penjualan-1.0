@@ -89,104 +89,66 @@ class AppRepository(private val appDao: AppDao) {
     }
 
     private suspend fun seedDefaultSampleData() {
-        // 5 Contoh Produk Kuliner dengan Foto Asli (bisa diedit atau dihapus pengguna)
-        val risolId = appDao.insertMenuItem(
-            MenuItemEntity(
-                name = "Risol Mayo",
-                hpp = 2000.0,
-                price = 3500.0,
-                unit = "pcs",
-                isActive = true,
-                photoUri = ImageStorageHelper.SAMPLE_PHOTO_RISOL_MAYO
-            )
-        )
         val burgerId = appDao.insertMenuItem(
             MenuItemEntity(
-                name = "Burger Mini",
-                hpp = 4500.0,
-                price = 8000.0,
+                name = "Burger",
+                hpp = 0.0,
+                price = 0.0,
                 unit = "pcs",
                 isActive = true,
                 photoUri = ImageStorageHelper.SAMPLE_PHOTO_BURGER_MINI
             )
         )
-        val donatId = appDao.insertMenuItem(
+        val nasiOsengId = appDao.insertMenuItem(
             MenuItemEntity(
-                name = "Donat Cokelat",
-                hpp = 2500.0,
-                price = 5000.0,
-                unit = "pcs",
+                name = "Nasi Oseng Bakso Telur Bawang",
+                hpp = 0.0,
+                price = 0.0,
+                unit = "porsi",
                 isActive = true,
-                photoUri = ImageStorageHelper.SAMPLE_PHOTO_DONAT_COKELAT
+                photoUri = null
             )
         )
-        val pastelId = appDao.insertMenuItem(
+        val sandwichId = appDao.insertMenuItem(
             MenuItemEntity(
-                name = "Pastel Ayam",
-                hpp = 2000.0,
-                price = 4000.0,
+                name = "Sandwich",
+                hpp = 0.0,
+                price = 0.0,
                 unit = "pcs",
                 isActive = true,
-                photoUri = ImageStorageHelper.SAMPLE_PHOTO_PASTEL_AYAM
-            )
-        )
-        val lemperId = appDao.insertMenuItem(
-            MenuItemEntity(
-                name = "Lemper Ayam",
-                hpp = 2200.0,
-                price = 4000.0,
-                unit = "pcs",
-                isActive = true,
-                photoUri = ImageStorageHelper.SAMPLE_PHOTO_LEMPER_AYAM
+                photoUri = null
             )
         )
 
-        // 3 Contoh Lapak (bisa diedit atau dihapus pengguna)
-        val stall1Id = appDao.insertStall(
-            StallEntity(
-                name = "Lapak Kantin Sekolah",
-                address = "Jl. Pendidikan No. 12",
-                notes = "Buka 06:30 - 14:00",
-                isActive = true
-            )
-        )
-        val stall2Id = appDao.insertStall(
-            StallEntity(
-                name = "Lapak Pasar Pagi",
-                address = "Blok B, Pintu Masuk Utama",
-                notes = "Ramai pukul 06:00 - 10:00",
-                isActive = true
-            )
-        )
-        val stall3Id = appDao.insertStall(
-            StallEntity(
-                name = "Lapak Warung Kopi Simpang",
-                address = "Simpang Tiga Utama",
-                notes = "Setor pagi & sore",
-                isActive = true
-            )
-        )
+        val tambaRejoId = appDao.insertStall(StallEntity(name = "Tamba Rejo", address = "", notes = "", isActive = true))
+        val tuguPemudahId = appDao.insertStall(StallEntity(name = "Tugu Pemudah", address = "", notes = "", isActive = true))
+        val smansaId = appDao.insertStall(StallEntity(name = "SMANsa", address = "", notes = "", isActive = true))
+        val pendopoId = appDao.insertStall(StallEntity(name = "Pendopo", address = "", notes = "", isActive = true))
+        val mamiliuId = appDao.insertStall(StallEntity(name = "Mamiliu", address = "", notes = "", isActive = true))
+        val ganjaranId = appDao.insertStall(StallEntity(name = "Ganjaran", address = "", notes = "", isActive = true))
 
-        // Contoh harga khusus per lapak
         val samplePrices = listOf(
-            // Lapak 1: Harga standar ramah kantin
-            StallMenuPriceEntity(stallId = stall1Id, menuId = risolId, price = 3500.0),
-            StallMenuPriceEntity(stallId = stall1Id, menuId = burgerId, price = 8000.0),
-            StallMenuPriceEntity(stallId = stall1Id, menuId = donatId, price = 5000.0),
-            StallMenuPriceEntity(stallId = stall1Id, menuId = pastelId, price = 4000.0),
-            StallMenuPriceEntity(stallId = stall1Id, menuId = lemperId, price = 4000.0),
-            // Lapak 2: Pasar Pagi
-            StallMenuPriceEntity(stallId = stall2Id, menuId = risolId, price = 4000.0),
-            StallMenuPriceEntity(stallId = stall2Id, menuId = burgerId, price = 8500.0),
-            StallMenuPriceEntity(stallId = stall2Id, menuId = donatId, price = 5500.0),
-            StallMenuPriceEntity(stallId = stall2Id, menuId = pastelId, price = 4000.0),
-            StallMenuPriceEntity(stallId = stall2Id, menuId = lemperId, price = 4500.0),
-            // Lapak 3: Warung Kopi Simpang
-            StallMenuPriceEntity(stallId = stall3Id, menuId = risolId, price = 4000.0),
-            StallMenuPriceEntity(stallId = stall3Id, menuId = burgerId, price = 9000.0),
-            StallMenuPriceEntity(stallId = stall3Id, menuId = donatId, price = 5000.0),
-            StallMenuPriceEntity(stallId = stall3Id, menuId = pastelId, price = 4500.0),
-            StallMenuPriceEntity(stallId = stall3Id, menuId = lemperId, price = 4500.0)
+            // Tamba Rejo: burger dan nasi oseng bakso telur bawang
+            StallMenuPriceEntity(stallId = tambaRejoId, menuId = burgerId, price = 0.0),
+            StallMenuPriceEntity(stallId = tambaRejoId, menuId = nasiOsengId, price = 0.0),
+            // Tugu Pemudah: Sandwich, burger, nasi oseng bakso telur bawang
+            StallMenuPriceEntity(stallId = tuguPemudahId, menuId = sandwichId, price = 0.0),
+            StallMenuPriceEntity(stallId = tuguPemudahId, menuId = burgerId, price = 0.0),
+            StallMenuPriceEntity(stallId = tuguPemudahId, menuId = nasiOsengId, price = 0.0),
+            // SMANsa: Sandwich, burger, nasi oseng bakso telur bawang
+            StallMenuPriceEntity(stallId = smansaId, menuId = sandwichId, price = 0.0),
+            StallMenuPriceEntity(stallId = smansaId, menuId = burgerId, price = 0.0),
+            StallMenuPriceEntity(stallId = smansaId, menuId = nasiOsengId, price = 0.0),
+            // Pendopo: burger
+            StallMenuPriceEntity(stallId = pendopoId, menuId = burgerId, price = 0.0),
+            // Mamiliu: Sandwich, burger, nasi oseng bakso telur bawang
+            StallMenuPriceEntity(stallId = mamiliuId, menuId = sandwichId, price = 0.0),
+            StallMenuPriceEntity(stallId = mamiliuId, menuId = burgerId, price = 0.0),
+            StallMenuPriceEntity(stallId = mamiliuId, menuId = nasiOsengId, price = 0.0),
+            // Ganjaran: Sandwich, burger, nasi oseng bakso telur bawang
+            StallMenuPriceEntity(stallId = ganjaranId, menuId = sandwichId, price = 0.0),
+            StallMenuPriceEntity(stallId = ganjaranId, menuId = burgerId, price = 0.0),
+            StallMenuPriceEntity(stallId = ganjaranId, menuId = nasiOsengId, price = 0.0)
         )
         appDao.insertStallPrices(samplePrices)
     }

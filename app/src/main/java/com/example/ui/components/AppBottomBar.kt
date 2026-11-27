@@ -2,7 +2,6 @@ package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +36,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.AppStrings
+import com.example.ui.theme.NeuHighlightDark
+import com.example.ui.theme.NeuHighlightLight
 import com.example.ui.viewmodel.ScreenDestination
 
 data class NavItem(
@@ -94,16 +95,18 @@ fun AppBottomBar(
         )
     }
 
+    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 4.dp,
-        shadowElevation = 8.dp,
+        tonalElevation = 0.dp,
+        shadowElevation = 10.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             HorizontalDivider(
-                thickness = 0.75.dp,
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
+                thickness = 1.dp,
+                color = (if (isDark) NeuHighlightDark else NeuHighlightLight).copy(alpha = 0.7f)
             )
             Row(
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -111,13 +114,13 @@ fun AppBottomBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 6.dp, vertical = 8.dp)
+                    .padding(horizontal = 6.dp, vertical = 6.dp)
             ) {
                 items.forEach { item ->
                     val isSelected = currentScreen == item.destination
                     val indicatorColor by animateColorAsState(
                         targetValue = if (isSelected) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                            MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.18f else 0.12f)
                         } else {
                             Color.Transparent
                         },
@@ -128,7 +131,7 @@ fun AppBottomBar(
                         targetValue = if (isSelected) {
                             MaterialTheme.colorScheme.primary
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
                         },
                         animationSpec = tween(200),
                         label = "NavContentColor"
@@ -146,25 +149,35 @@ fun AppBottomBar(
                                 indication = ripple(bounded = true, color = MaterialTheme.colorScheme.primary),
                                 onClick = { onNavigate(item.destination) }
                             )
-                            .padding(vertical = 4.dp)
+                            .padding(vertical = 3.dp)
                             .testTag(item.testTag)
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .width(54.dp)
-                                .height(32.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(indicatorColor)
+                                .width(52.dp)
+                                .height(30.dp)
+                                .then(
+                                    if (isSelected) {
+                                        Modifier.neumorphicSurface(
+                                            cornerRadius = 15.dp,
+                                            containerColor = indicatorColor,
+                                            pressed = true,
+                                            elevationScale = 0.5f
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                         ) {
                             Icon(
                                 imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
                                 contentDescription = item.title(strings),
                                 tint = contentColor,
-                                modifier = Modifier.size(21.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.height(3.dp))
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = item.title(strings),
                             fontSize = 10.sp,

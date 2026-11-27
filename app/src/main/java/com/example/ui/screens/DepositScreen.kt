@@ -74,6 +74,7 @@ import com.example.ui.components.ModernSmallAddSquareButton
 import com.example.ui.components.PastelIconContainer
 import com.example.ui.components.PaymentStatusChip
 import com.example.ui.components.SoftDeleteButton
+import com.example.ui.components.neumorphicSurface
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusGreen
 import com.example.ui.viewmodel.MainViewModel
@@ -89,7 +90,8 @@ data class DraftDepositItem(
     var priceSnapshot: Double,
     var unit: String,
     var photoUri: String?,
-    var quantitySent: Int
+    var quantitySent: Int,
+    val needsPriceInput: Boolean = false
 )
 
 @Composable
@@ -123,8 +125,15 @@ fun DepositScreen(
         if (stall == null) return
         draftItems.clear()
         val savedQtys = stallQuantities[stall.id] ?: emptyMap()
-        activeMenus.forEachIndexed { index, m ->
-            val specificPrice = allStallPrices.find { it.stallId == stall.id && it.menuId == m.id }?.price ?: m.price
+        val stallPriceEntries = allStallPrices.filter { it.stallId == stall.id }
+        val menusForStall = if (stallPriceEntries.isNotEmpty()) {
+            val assignedIds = stallPriceEntries.map { it.menuId }.toSet()
+            activeMenus.filter { it.id in assignedIds }
+        } else {
+            activeMenus
+        }
+        menusForStall.forEachIndexed { index, m ->
+            val specificPrice = stallPriceEntries.find { it.menuId == m.id }?.price ?: m.price
             val initialQty = savedQtys[m.id] ?: 0
             draftItems.add(
                 DraftDepositItem(
@@ -134,7 +143,8 @@ fun DepositScreen(
                     priceSnapshot = specificPrice,
                     unit = m.unit,
                     photoUri = m.photoUri,
-                    quantitySent = initialQty
+                    quantitySent = initialQty,
+                    needsPriceInput = specificPrice <= 0.0
                 )
             )
         }
@@ -163,8 +173,6 @@ fun DepositScreen(
         calendar.get(Calendar.DAY_OF_MONTH)
     )
 
-    val subtleBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.16f))
-
     AnimatedContent(
         targetState = openedStall,
         transitionSpec = {
@@ -178,58 +186,83 @@ fun DepositScreen(
         modifier = modifier.fillMaxSize()
     ) { currentStall ->
         if (currentStall == null) {
-            // === VIEW A: STALL CARDS OVERVIEW ===
+            // === VIEW A: COMPACT NEUMORPHIC STALL LIST OVERVIEW ===
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                // Header + Date Picker Card
+                // Compact Header + Date Selector Card
                 item {
                     Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = subtleBorder,
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .neumorphicSurface(cornerRadius = 16.dp, elevationScale = 0.85f)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
+                        Column(modifier = Modifier.padding(12.dp)) {
                             Text(
                                 text = strings.catatSetoran,
-                                fontSize = 18.sp,
+                                fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = strings.ketukLapakSetoran,
-                                fontSize = 12.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
 
-                            Spacer(modifier = Modifier.height(14.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
 
-                            OutlinedTextField(
-                                value = FormatUtils.formatDateDisplay(dateText, isEnglish),
-                                onValueChange = {},
-                                readOnly = true,
-                                label = { Text(strings.tanggalSetoran) },
-                                trailingIcon = {
-                                    IconButton(onClick = { datePickerDialog.show() }) {
+                            Surface(
+                                onClick = { datePickerDialog.show() },
+                                shape = RoundedCornerShape(12.dp),
+                                color = Color.Transparent,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(42.dp)
+                                    .neumorphicSurface(
+                                        cornerRadius = 12.dp,
+                                        containerColor = MaterialTheme.colorScheme.background,
+                                        pressed = true,
+                                        elevationScale = 0.55f
+                                    )
+                                    .testTag("deposit_form_date")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 12.dp)
+                                ) {
+                                    Text(
+                                        text = strings.tanggalSetoran,
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = FormatUtils.formatDateDisplay(dateText, isEnglish),
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
                                         Icon(
                                             imageVector = ModernIcons.Calendar,
                                             contentDescription = strings.tanggalSetoran,
                                             tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp)
+                                            modifier = Modifier.size(17.dp)
                                         )
                                     }
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { datePickerDialog.show() }
-                                    .testTag("deposit_form_date")
-                            )
+                                }
+                            }
                         }
                     }
                 }
@@ -241,18 +274,18 @@ fun DepositScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 4.dp)
+                            .padding(top = 2.dp)
                     ) {
                         Text(
                             text = strings.daftarLapakSetoran,
-                            fontSize = 15.5.sp,
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         if (activeStalls.isNotEmpty()) {
                             Text(
                                 text = strings.lapakTerdaftarTemplate.format(activeStalls.size),
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -262,25 +295,27 @@ fun DepositScreen(
                 if (activeStalls.isEmpty()) {
                     item {
                         Card(
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = subtleBorder,
-                            modifier = Modifier.fillMaxWidth()
+                            shape = RoundedCornerShape(15.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .neumorphicSurface(cornerRadius = 15.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
                             ) {
                                 Text(
                                     text = strings.belumAdaLapakTerdaftar,
-                                    fontSize = 13.5.sp,
+                                    fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.weight(1f)
                                 )
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
                                 ModernSmallAddSquareButton(
                                     contentDescription = strings.tambahLapakPendek,
                                     onClick = { viewModel.navigateTo(ScreenDestination.MENU) },
@@ -307,6 +342,12 @@ fun DepositScreen(
                             else -> MaterialTheme.colorScheme.primary
                         }
 
+                        val accentBorder = when {
+                            todaySentTotal > 0 -> StatusGreen.copy(alpha = 0.45f)
+                            todayHoliday -> StatusAmber.copy(alpha = 0.5f)
+                            else -> null
+                        }
+
                         Card(
                             onClick = {
                                 isHolidayMode = false
@@ -314,28 +355,23 @@ fun DepositScreen(
                                 openedStallId = stall.id
                                 reloadDraftItemsForStall(stall)
                             },
-                            shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(
-                                width = if (todaySentTotal > 0 || todayHoliday) 1.2.dp else 1.dp,
-                                color = if (todaySentTotal > 0) {
-                                    StatusGreen.copy(alpha = 0.35f)
-                                } else if (todayHoliday) {
-                                    StatusAmber.copy(alpha = 0.4f)
-                                } else {
-                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
-                                }
-                            ),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
+                            shape = RoundedCornerShape(15.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .neumorphicSurface(
+                                    cornerRadius = 15.dp,
+                                    accentBorderColor = accentBorder,
+                                    elevationScale = 0.8f
+                                )
                                 .testTag("stall_select_${stall.id}")
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 14.dp)
+                                    .padding(horizontal = 11.dp, vertical = 9.dp)
                             ) {
                                 if (stallPhotoModel != null) {
                                     AsyncImage(
@@ -343,46 +379,35 @@ fun DepositScreen(
                                         contentDescription = stall.name,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
-                                            .size(48.dp)
-                                            .clip(RoundedCornerShape(14.dp))
+                                            .size(38.dp)
+                                            .clip(RoundedCornerShape(11.dp))
                                             .border(
                                                 1.dp,
                                                 accentColor.copy(alpha = 0.25f),
-                                                RoundedCornerShape(14.dp)
+                                                RoundedCornerShape(11.dp)
                                             )
                                     )
                                 } else {
                                     PastelIconContainer(
                                         icon = if (todayHoliday) ModernIcons.UmbrellaHoliday else ModernIcons.Store,
                                         accentColor = accentColor,
-                                        size = 48.dp,
-                                        iconSize = 22.dp,
-                                        cornerRadius = 14.dp
+                                        size = 38.dp,
+                                        iconSize = 18.dp,
+                                        cornerRadius = 11.dp
                                     )
                                 }
 
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
 
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = stall.name,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 15.5.sp,
+                                        fontSize = 14.sp,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    if (stall.address.isNotBlank()) {
-                                        Text(
-                                            text = stall.address,
-                                            fontSize = 12.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.height(5.dp))
-
                                     val (statusText, statusColor, statusBg) = when {
                                         todayHoliday -> Triple(
                                             strings.lapakLiburLabel,
@@ -406,37 +431,63 @@ fun DepositScreen(
                                         )
                                     }
 
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(50))
-                                            .background(statusBg)
-                                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                                    Spacer(modifier = Modifier.height(3.dp))
+
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Text(
-                                            text = statusText,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = statusColor,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(statusBg)
+                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = statusText,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = statusColor,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        val assignedProductNames = allStallPrices
+                                            .filter { it.stallId == stall.id }
+                                            .mapNotNull { sp -> activeMenus.find { it.id == sp.menuId }?.name }
+                                        val secondaryText = when {
+                                            stall.address.isNotBlank() -> stall.address
+                                            assignedProductNames.isNotEmpty() -> assignedProductNames.joinToString(", ")
+                                            else -> ""
+                                        }
+                                        if (secondaryText.isNotBlank()) {
+                                            Text(
+                                                text = "• $secondaryText",
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
+                                            )
+                                        }
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.width(10.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
 
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .size(28.dp)
+                                        .clip(RoundedCornerShape(9.dp))
                                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
                                 ) {
                                     Icon(
                                         imageVector = ModernIcons.ChevronRight,
                                         contentDescription = stall.name,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
                             }
@@ -446,10 +497,10 @@ fun DepositScreen(
 
                 // Saved Deposits List Header
                 item {
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = strings.listSetoranTitle,
-                        fontSize = 15.5.sp,
+                        fontSize = 14.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground
                     )
@@ -459,7 +510,7 @@ fun DepositScreen(
                     item {
                         Text(
                             text = strings.tidakAdaAktivitas,
-                            fontSize = 13.sp,
+                            fontSize = 12.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -467,24 +518,25 @@ fun DepositScreen(
                     items(allDeposits.take(5), key = { "recent_dep_${it.deposit.id}" }) { dep ->
                         Card(
                             onClick = { viewModel.selectDepositForDetail(dep) },
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = subtleBorder,
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .neumorphicSurface(cornerRadius = 14.dp, elevationScale = 0.7f)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(14.dp)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = if (dep.deposit.stallName.isNotBlank()) dep.deposit.stallName else strings.setoranLapakDefault,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
+                                        fontSize = 13.5.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -494,7 +546,7 @@ fun DepositScreen(
                                         } else {
                                             "${FormatUtils.formatDateDisplay(dep.deposit.date, isEnglish)} • ${strings.itemDikirimTemplate.format(dep.totalSent)}"
                                         },
-                                        fontSize = 12.sp,
+                                        fontSize = 11.5.sp,
                                         fontWeight = if (dep.isHoliday) FontWeight.SemiBold else FontWeight.Normal,
                                         color = if (dep.isHoliday) StatusAmber else MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -507,11 +559,11 @@ fun DepositScreen(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(50))
                                             .background(StatusAmber.copy(alpha = 0.14f))
-                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                            .padding(horizontal = 9.dp, vertical = 3.dp)
                                     ) {
                                         Text(
                                             text = strings.liburBadge,
-                                            fontSize = 11.sp,
+                                            fontSize = 10.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = StatusAmber
                                         )
@@ -533,19 +585,20 @@ fun DepositScreen(
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(13.dp)
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Stall Header + Back + Date + Mode Toggle Card
                 item {
                     Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = subtleBorder,
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .neumorphicSurface(cornerRadius = 16.dp)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
+                        Column(modifier = Modifier.padding(12.dp)) {
                             // Top Bar: Back Button + Stall Info
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -557,10 +610,15 @@ fun DepositScreen(
                                         isHolidayMode = false
                                         notes = ""
                                     },
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                                    shape = RoundedCornerShape(11.dp),
+                                    color = Color.Transparent,
                                     modifier = Modifier
-                                        .size(40.dp)
+                                        .size(38.dp)
+                                        .neumorphicSurface(
+                                            cornerRadius = 11.dp,
+                                            containerColor = MaterialTheme.colorScheme.background,
+                                            elevationScale = 0.6f
+                                        )
                                         .testTag("deposit_stall_back_button")
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
@@ -568,7 +626,7 @@ fun DepositScreen(
                                             imageVector = ModernIcons.ChevronLeft,
                                             contentDescription = strings.kembali,
                                             tint = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(20.dp)
+                                            modifier = Modifier.size(19.dp)
                                         )
                                     }
                                 }
@@ -581,16 +639,16 @@ fun DepositScreen(
                                         contentDescription = currentStall.name,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .size(38.dp)
+                                            .clip(RoundedCornerShape(11.dp))
                                     )
                                 } else {
                                     PastelIconContainer(
                                         icon = ModernIcons.Store,
                                         accentColor = MaterialTheme.colorScheme.primary,
-                                        size = 40.dp,
-                                        iconSize = 19.dp,
-                                        cornerRadius = 12.dp
+                                        size = 38.dp,
+                                        iconSize = 18.dp,
+                                        cornerRadius = 11.dp
                                     )
                                 }
 
@@ -600,14 +658,14 @@ fun DepositScreen(
                                     Text(
                                         text = currentStall.name,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp,
+                                        fontSize = 15.sp,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = if (currentStall.address.isNotBlank()) currentStall.address else strings.catatSetoran,
-                                        fontSize = 12.sp,
+                                        fontSize = 11.5.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -615,12 +673,12 @@ fun DepositScreen(
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(14.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
 
                             // Compact Date Selector Row
                             Surface(
                                 onClick = { datePickerDialog.show() },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(11.dp),
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
                                 modifier = Modifier
@@ -632,38 +690,38 @@ fun DepositScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp)
+                                        .padding(horizontal = 11.dp, vertical = 8.dp)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
                                             imageVector = ModernIcons.Calendar,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(16.dp)
                                         )
-                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Spacer(modifier = Modifier.width(7.dp))
                                         Text(
                                             text = strings.tanggalSetoran,
-                                            fontSize = 12.sp,
+                                            fontSize = 11.5.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                     Text(
                                         text = FormatUtils.formatDateDisplay(dateText, isEnglish),
-                                        fontSize = 13.sp,
+                                        fontSize = 12.5.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                 }
                             }
 
-                            Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(modifier = Modifier.height(10.dp))
 
                             // Activity Mode Toggle: Setor Makanan vs Lapak Libur
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(12.dp))
                                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
                                     .padding(4.dp),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -672,10 +730,10 @@ fun DepositScreen(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(11.dp))
+                                        .clip(RoundedCornerShape(9.dp))
                                         .background(if (!isHolidayMode) MaterialTheme.colorScheme.primary else Color.Transparent)
                                         .clickable { isHolidayMode = false }
-                                        .padding(vertical = 10.dp)
+                                        .padding(vertical = 8.dp)
                                         .testTag("deposit_mode_deliver")
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -683,12 +741,12 @@ fun DepositScreen(
                                             imageVector = LucideUtensilsCrossedIcon,
                                             contentDescription = null,
                                             tint = if (!isHolidayMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(15.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
                                             text = strings.setorMakanan,
-                                            fontSize = 13.sp,
+                                            fontSize = 12.5.sp,
                                             fontWeight = if (!isHolidayMode) FontWeight.Bold else FontWeight.Medium,
                                             color = if (!isHolidayMode) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -699,10 +757,10 @@ fun DepositScreen(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(11.dp))
+                                        .clip(RoundedCornerShape(9.dp))
                                         .background(if (isHolidayMode) StatusAmber else Color.Transparent)
                                         .clickable { isHolidayMode = true }
-                                        .padding(vertical = 10.dp)
+                                        .padding(vertical = 8.dp)
                                         .testTag("deposit_mode_holiday")
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -710,12 +768,12 @@ fun DepositScreen(
                                             imageVector = ModernIcons.UmbrellaHoliday,
                                             contentDescription = null,
                                             tint = if (isHolidayMode) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(15.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
                                             text = strings.lapakLiburLabel,
-                                            fontSize = 13.sp,
+                                            fontSize = 12.5.sp,
                                             fontWeight = if (isHolidayMode) FontWeight.Bold else FontWeight.Medium,
                                             color = if (isHolidayMode) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -724,14 +782,14 @@ fun DepositScreen(
                             }
 
                             if (!isHolidayMode) {
-                                Spacer(modifier = Modifier.height(12.dp))
+                                Spacer(modifier = Modifier.height(10.dp))
                                 OutlinedTextField(
                                     value = notes,
                                     onValueChange = { notes = it },
-                                    label = { Text(strings.catatanTambahan) },
-                                    placeholder = { Text(strings.catatanHint) },
+                                    label = { Text(strings.catatanTambahan, fontSize = 12.sp) },
+                                    placeholder = { Text(strings.catatanHint, fontSize = 12.sp) },
                                     maxLines = 2,
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("deposit_form_notes")
@@ -744,59 +802,62 @@ fun DepositScreen(
                 if (isHolidayMode) {
                     item {
                         Card(
-                            shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, StatusAmber.copy(alpha = 0.45f)),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .neumorphicSurface(
+                                    cornerRadius = 16.dp,
+                                    accentBorderColor = StatusAmber.copy(alpha = 0.5f)
+                                )
                                 .testTag("holiday_card")
                         ) {
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(22.dp)
+                                    .padding(20.dp)
                             ) {
                                 PastelIconContainer(
                                     icon = ModernIcons.UmbrellaHoliday,
                                     accentColor = StatusAmber,
-                                    size = 58.dp,
-                                    iconSize = 28.dp,
-                                    cornerRadius = 16.dp
+                                    size = 52.dp,
+                                    iconSize = 24.dp,
+                                    cornerRadius = 14.dp
                                 )
-                                Spacer(modifier = Modifier.height(12.dp))
+                                Spacer(modifier = Modifier.height(10.dp))
                                 Text(
                                     text = strings.pencatatanLapakLibur,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 17.sp,
+                                    fontSize = 16.sp,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                Spacer(modifier = Modifier.height(6.dp))
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = strings.lapakLiburDescTemplate.format(
                                         currentStall.name,
                                         FormatUtils.formatDateDisplay(dateText, isEnglish)
                                     ),
-                                    fontSize = 13.sp,
+                                    fontSize = 12.5.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center
                                 )
 
-                                Spacer(modifier = Modifier.height(16.dp))
+                                Spacer(modifier = Modifier.height(12.dp))
 
                                 OutlinedTextField(
                                     value = notes,
                                     onValueChange = { notes = it },
                                     label = { Text(strings.alasanLiburLabel) },
                                     placeholder = { Text(strings.alasanLiburHint) },
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("holiday_notes_input")
                                 )
 
-                                Spacer(modifier = Modifier.height(16.dp))
+                                Spacer(modifier = Modifier.height(12.dp))
 
                                 ModernPrimaryButton(
                                     text = strings.simpanStatusLibur,
@@ -829,7 +890,7 @@ fun DepositScreen(
                     // Total Makanan Dikirim Banner
                     item {
                         Card(
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(15.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -838,28 +899,28 @@ fun DepositScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(10.dp))
                                             .background(MaterialTheme.colorScheme.primary)
                                     ) {
                                         Icon(
                                             imageVector = LucideUtensilsCrossedIcon,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onPrimary,
-                                            modifier = Modifier.size(19.dp)
+                                            modifier = Modifier.size(17.dp)
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(10.dp))
                                     Column {
                                         Text(
                                             text = strings.totalMakananDikirim,
-                                            fontSize = 13.sp,
+                                            fontSize = 12.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
@@ -875,11 +936,11 @@ fun DepositScreen(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(10.dp))
                                         .background(MaterialTheme.colorScheme.surface)
-                                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                                        .padding(horizontal = 11.dp, vertical = 5.dp)
                                 ) {
                                     Text(
                                         text = "$totalFoodCount ${strings.itemUnit}",
-                                        fontSize = 15.sp,
+                                        fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -896,15 +957,15 @@ fun DepositScreen(
                         }
 
                         Card(
-                            shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = subtleBorder,
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
+                            shape = RoundedCornerShape(15.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .neumorphicSurface(cornerRadius = 15.dp, elevationScale = 0.8f)
                                 .testTag("draft_item_${item.tempId}")
                         ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
+                            Column(modifier = Modifier.padding(11.dp)) {
                                 // Top row: Food Photo/Icon, Food Name, Soft Delete button
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -921,23 +982,23 @@ fun DepositScreen(
                                                 contentDescription = item.menuName,
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier
-                                                    .size(44.dp)
-                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .size(38.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
                                             )
                                         } else {
                                             PastelIconContainer(
                                                 icon = LucideUtensilsCrossedIcon,
                                                 accentColor = MaterialTheme.colorScheme.primary,
-                                                size = 44.dp,
-                                                iconSize = 20.dp,
-                                                cornerRadius = 12.dp
+                                                size = 38.dp,
+                                                iconSize = 18.dp,
+                                                cornerRadius = 10.dp
                                             )
                                         }
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Text(
                                             text = item.menuName,
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 15.5.sp,
+                                            fontSize = 14.5.sp,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -947,6 +1008,7 @@ fun DepositScreen(
                                     Spacer(modifier = Modifier.width(8.dp))
 
                                     SoftDeleteButton(
+                                        size = 32.dp,
                                         onClick = {
                                             item.menuId?.let { mId ->
                                                 val qMap = stallQuantities.getOrPut(currentStall.id) { mutableMapOf() }
@@ -958,7 +1020,7 @@ fun DepositScreen(
                                     )
                                 }
 
-                                Spacer(modifier = Modifier.height(12.dp))
+                                Spacer(modifier = Modifier.height(8.dp))
 
                                 // Bottom row: Stall Price Badge & Quantity Stepper
                                 Row(
@@ -970,15 +1032,22 @@ fun DepositScreen(
                                         modifier = Modifier
                                             .weight(1f)
                                             .padding(end = 10.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
-                                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(
+                                                if (item.priceSnapshot > 0) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                                                else StatusAmber.copy(alpha = 0.14f)
+                                            )
+                                            .padding(horizontal = 9.dp, vertical = 6.dp)
                                     ) {
                                         Text(
-                                            text = "${FormatUtils.formatRupiah(item.priceSnapshot)} / ${item.unit}",
-                                            fontSize = 12.sp,
+                                            text = if (item.priceSnapshot > 0) {
+                                                "${FormatUtils.formatRupiah(item.priceSnapshot)} / ${item.unit}"
+                                            } else {
+                                                "${strings.belumDiisi} (${item.unit})"
+                                            },
+                                            fontSize = 11.5.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.primary,
+                                            color = if (item.priceSnapshot > 0) MaterialTheme.colorScheme.primary else StatusAmber,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -986,6 +1055,7 @@ fun DepositScreen(
 
                                     ModernQuantityStepper(
                                         value = item.quantitySent,
+                                        compact = true,
                                         onDecrease = {
                                             if (idx >= 0 && item.quantitySent > 0) {
                                                 val newQ = item.quantitySent - 1
@@ -1009,26 +1079,30 @@ fun DepositScreen(
                                     )
                                 }
 
-                                if (item.priceSnapshot <= 0 && idx >= 0) {
-                                    Spacer(modifier = Modifier.height(8.dp))
+                                if ((item.needsPriceInput || item.priceSnapshot <= 0) && idx >= 0) {
+                                    Spacer(modifier = Modifier.height(6.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             text = strings.masukkanHargaLapak,
                                             fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.error
+                                            color = if (item.priceSnapshot <= 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.weight(1f)
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         OutlinedTextField(
-                                            value = item.priceSnapshot.toLong().toString(),
+                                            value = if (item.priceSnapshot > 0) item.priceSnapshot.toLong().toString() else "",
                                             onValueChange = { str ->
-                                                val newP = str.filter { it.isDigit() }.toDoubleOrNull() ?: 0.0
+                                                val digits = str.filter { it.isDigit() }.take(9)
+                                                val newP = digits.toDoubleOrNull() ?: 0.0
                                                 draftItems[idx] = item.copy(priceSnapshot = newP)
                                             },
+                                            placeholder = { Text("0", fontSize = 12.sp) },
+                                            prefix = { Text("Rp ", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
                                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                             singleLine = true,
                                             shape = RoundedCornerShape(10.dp),
                                             modifier = Modifier
-                                                .width(110.dp)
+                                                .width(125.dp)
                                                 .height(46.dp)
                                         )
                                     }
@@ -1090,7 +1164,8 @@ fun DepositScreen(
                                                         priceSnapshot = stallPrice,
                                                         unit = menu.unit,
                                                         photoUri = menu.photoUri,
-                                                        quantitySent = initialQ
+                                                        quantitySent = initialQ,
+                                                        needsPriceInput = stallPrice <= 0.0
                                                     )
                                                 )
                                                 val qMap = stallQuantities.getOrPut(currentStall.id) { mutableMapOf() }

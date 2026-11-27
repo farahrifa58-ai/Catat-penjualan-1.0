@@ -171,7 +171,7 @@ fun StallPriceRowCard(
     onSavePrice: (Double) -> Unit
 ) {
     var priceText by remember(savedPrice) {
-        mutableStateOf(savedPrice.toLong().toString())
+        mutableStateOf(if (savedPrice > 0) savedPrice.toLong().toString() else "")
     }
     var isDirty by remember(savedPrice) { mutableStateOf(false) }
 
@@ -220,6 +220,7 @@ fun StallPriceRowCard(
                     priceText = it.filter { ch -> ch.isDigit() }
                     isDirty = true
                 },
+                placeholder = { Text("0", fontSize = 12.sp) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 prefix = { Text("Rp ", fontSize = 12.sp) },
@@ -233,10 +234,8 @@ fun StallPriceRowCard(
             Button(
                 onClick = {
                     val p = priceText.toDoubleOrNull() ?: 0.0
-                    if (p > 0) {
-                        onSavePrice(p)
-                        isDirty = false
-                    }
+                    onSavePrice(p.coerceAtLeast(0.0))
+                    isDirty = false
                 },
                 shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(

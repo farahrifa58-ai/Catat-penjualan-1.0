@@ -81,6 +81,9 @@ import com.example.model.AppStrings
 import com.example.model.TranslationHelper
 import com.example.model.UserProfileDoc
 import com.example.ui.components.BusinessProfileEditDialog
+import com.example.ui.components.ModernIcons
+import com.example.ui.components.neumorphicSurface
+import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusGreen
 import com.example.ui.theme.StatusRed
 import com.example.ui.viewmodel.MainViewModel
@@ -92,15 +95,16 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val CardShape2XL = RoundedCornerShape(20.dp)
+private val CardShape2XL = RoundedCornerShape(18.dp)
 private val OptionCardShape = RoundedCornerShape(14.dp)
-private val IconContainerShape = RoundedCornerShape(14.dp)
+private val IconContainerShape = RoundedCornerShape(13.dp)
 
 @Composable
 fun SettingsScreen(
     viewModel: MainViewModel,
     authProfile: UserProfileDoc,
     onSignOut: () -> Unit,
+    onOpenExpenses: () -> Unit,
     onOpenTutorial: () -> Unit,
     onOpenAbout: () -> Unit,
     modifier: Modifier = Modifier
@@ -113,6 +117,7 @@ fun SettingsScreen(
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val lastBackupTime by viewModel.lastBackupTime.collectAsStateWithLifecycle()
     val businessProfile by viewModel.businessProfile.collectAsStateWithLifecycle()
+    val allExpenses by viewModel.allExpenses.collectAsStateWithLifecycle()
 
     var showEditProfileDialog by remember { mutableStateOf(false) }
     var showThemeLanguageDialog by remember { mutableStateOf(false) }
@@ -176,8 +181,8 @@ fun SettingsScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // 1. Kartu Profil Usaha (Paling Atas Pengaturan)
         item {
@@ -187,40 +192,43 @@ fun SettingsScreen(
             Card(
                 onClick = { showEditProfileDialog = true },
                 shape = CardShape2XL,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, colorOption.backgroundColor.copy(alpha = 0.28f)),
+                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .neumorphicSurface(
+                        cornerRadius = 18.dp,
+                        accentBorderColor = colorOption.backgroundColor.copy(alpha = 0.25f)
+                    )
                     .testTag("settings_business_profile_card")
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp)
+                        .padding(14.dp)
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(54.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .size(50.dp)
+                            .clip(RoundedCornerShape(15.dp))
                             .background(colorOption.backgroundColor)
                     ) {
                         Icon(
                             imageVector = iconOption.icon,
                             contentDescription = businessProfile.displayName,
                             tint = colorOption.contentColor,
-                            modifier = Modifier.size(27.dp)
+                            modifier = Modifier.size(25.dp)
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(14.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
 
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = businessProfile.displayName,
-                            fontSize = 16.sp,
+                            fontSize = 15.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
@@ -230,16 +238,16 @@ fun SettingsScreen(
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = businessProfile.tagline,
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Spacer(modifier = Modifier.height(3.dp))
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = strings.ketukUntukEditProfil,
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
@@ -253,7 +261,29 @@ fun SettingsScreen(
             }
         }
 
-        // 2. Kartu Tema & Bahasa (Kartu ringkas yang bisa diklik seperti Profil Usaha)
+        // 2. Kartu Pengeluaran Operasional & Modal (Fitur Baru)
+        item {
+            val totalExp = allExpenses.sumOf { it.amount }
+            val expSubtitle = if (allExpenses.isNotEmpty()) {
+                "${allExpenses.size} catatan • ${FormatUtils.formatRupiah(totalExp)}"
+            } else {
+                strings.pengeluaranOperasionalDanModalDesc
+            }
+            SettingsMenuCard(
+                icon = ModernIcons.WalletCards,
+                title = strings.pengeluaranOperasionalDanModal,
+                subtitle = expSubtitle,
+                subtitleHighlight = allExpenses.isNotEmpty(),
+                subtitleColor = if (allExpenses.isNotEmpty()) StatusAmber else null,
+                iconBgColor = StatusAmber.copy(alpha = 0.14f),
+                iconTint = StatusAmber,
+                borderColor = cardBorderColor,
+                testTag = "settings_expenses_card",
+                onClick = onOpenExpenses
+            )
+        }
+
+        // 3. Kartu Tema & Bahasa
         item {
             SettingsMenuCard(
                 icon = Icons.Outlined.Palette,
@@ -266,7 +296,7 @@ fun SettingsScreen(
             )
         }
 
-        // 3. Kartu Backup & Pemulihan (Kartu ringkas yang bisa diklik seperti Profil Usaha)
+        // 4. Kartu Backup & Pemulihan
         item {
             SettingsMenuCard(
                 icon = Icons.Outlined.CloudUpload,
@@ -279,7 +309,7 @@ fun SettingsScreen(
             )
         }
 
-        // 4. Kartu Tutorial Singkat (Sebelum Tentang Aplikasi)
+        // 5. Kartu Tutorial Singkat
         item {
             SettingsMenuCard(
                 icon = Icons.Outlined.MenuBook,
@@ -291,7 +321,7 @@ fun SettingsScreen(
             )
         }
 
-        // 5. Kartu Tentang Aplikasi
+        // 6. Kartu Tentang Aplikasi
         item {
             val statusSubtext = if (AppConfig.IS_TRIAL) {
                 "${strings.versiTrialLabel} • ${strings.developerRafline}"
@@ -308,15 +338,15 @@ fun SettingsScreen(
             )
         }
 
-        // 6. Kartu Akun, Lisensi & Kunci 1 Perangkat
+        // 7. Kartu Akun, Lisensi & Kunci 1 Perangkat
         item {
             Card(
                 shape = CardShape2XL,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, cardBorderColor),
+                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .neumorphicSurface(cornerRadius = 18.dp)
                     .testTag("settings_account_license_card")
             ) {
                 Column(
@@ -608,7 +638,9 @@ private fun SettingsMenuCard(
     testTag: String,
     onClick: () -> Unit,
     subtitleHighlight: Boolean = false,
-    subtitleColor: Color? = null
+    subtitleColor: Color? = null,
+    iconBgColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    iconTint: Color = MaterialTheme.colorScheme.primary
 ) {
     val resolvedSubtitleColor = subtitleColor ?: if (subtitleHighlight) {
         MaterialTheme.colorScheme.primary
@@ -619,40 +651,40 @@ private fun SettingsMenuCard(
     Card(
         onClick = onClick,
         shape = CardShape2XL,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, borderColor),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
+            .neumorphicSurface(cornerRadius = 18.dp, elevationScale = 0.85f)
             .testTag(testTag)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
+                .padding(14.dp)
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(46.dp)
+                    .size(42.dp)
                     .clip(IconContainerShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .background(iconBgColor)
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = title,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp)
+                    tint = iconTint,
+                    modifier = Modifier.size(20.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
-                    fontSize = 15.sp,
+                    fontSize = 14.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -661,7 +693,7 @@ private fun SettingsMenuCard(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     fontWeight = if (subtitleHighlight) FontWeight.SemiBold else FontWeight.Normal,
                     color = resolvedSubtitleColor,
                     maxLines = 1,

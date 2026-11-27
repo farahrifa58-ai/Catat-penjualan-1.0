@@ -4,6 +4,8 @@ import android.content.Context
 import com.example.R
 import com.example.data.local.entity.DepositEntity
 import com.example.data.local.entity.DepositItemEntity
+import com.example.data.local.entity.ExpenseCategory
+import com.example.data.local.entity.ExpenseEntity
 import com.example.data.local.entity.MenuItemEntity
 import com.example.data.local.entity.PaymentEntity
 import com.example.data.local.entity.StallEntity
@@ -12,6 +14,7 @@ import com.example.model.BusinessProfile
 import com.example.model.DepositDoc
 import com.example.model.DepositItemDoc
 import com.example.model.DepositWithDetails
+import com.example.model.ExpenseDoc
 import com.example.model.MenuItemDoc
 import com.example.model.PaymentDoc
 import com.example.model.StallDoc
@@ -68,6 +71,7 @@ class FirestoreAppRepository(
     private val depositsCol get() = userDoc.collection("deposits")
     private val depositItemsCol get() = userDoc.collection("deposit_items")
     private val paymentsCol get() = userDoc.collection("payments")
+    private val expensesCol get() = userDoc.collection("expenses")
 
     // === User Business Profile Flow ===
     val userProfile: Flow<UserProfileDoc?> = userDoc
@@ -242,6 +246,21 @@ class FirestoreAppRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun removeStallPrice(stallId: Long, menuId: Long): Result<Unit> {
+        val docId = "sp_${stallId}_$menuId"
+        val path = "users/$userId/stall_prices/$docId"
+        return try {
+            requireOwnerUid()
+            pricesCol.document(docId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
             Result.failure(e)
         }
     }
@@ -551,27 +570,121 @@ class FirestoreAppRepository(
         }
     }
 
+    // === Operational & Capital Expenses ===
+    val allExpenses: Flow<List<ExpenseEntity>> = expensesCol
+        .snapshots()
+        .map { snapshot ->
+            snapshot.documents
+                .mapNotNull { it.toObject(ExpenseDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity() }
+                .sortedWith(compareByDescending<ExpenseEntity> { it.date }.thenByDescending { it.createdAt })
+        }
+
+    suspend fun insertExpense(expense: ExpenseEntity): Result<Long> {
+        val expId = if (expense.id > 0L) expense.id else nextLocalId()
+        val docId = "exp_$expId"
+        val path = "users/$userId/expenses/$docId"
+        return try {
+            requireOwnerUid()
+            val normalizedCategory = if (expense.category == ExpenseCategory.MODAL) {
+                ExpenseCategory.MODAL
+            } else {
+                ExpenseCategory.OPERASIONAL
+            }
+            val data = mapOf(
+                "localId" to expId,
+                "title" to expense.title.trim(),
+                "category" to normalizedCategory,
+                "amount" to expense.amount.coerceAtLeast(0.0),
+                "date" to expense.date.trim(),
+                "notes" to expense.notes.trim(),
+                "createdAtMillis" to expense.createdAt.coerceAtLeast(0L),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            expensesCol.document(docId).set(data).await()
+            Result.success(expId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteExpense(expenseId: Long): Result<Unit> {
+        val path = "users/$userId/expenses/exp_$expenseId"
+        return try {
+            requireOwnerUid()
+            expensesCol.document("exp_$expenseId").delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
     // === Initial Sample Data Seeding (Once Per User Account) ===
-    suspend fun ensureInitialSampleDataSeeded(): Result<Unit> {
+    suspend fun ensureInitialSampleDataSeeded(
+        shouldCheckLegacySampleUpgrade: Boolean = false,
+        onTemplateChecked: () -> Unit = {}
+    ): Result<Unit> {
         val path = "users/$userId"
         return try {
             requireOwnerUid()
             val profileSnap = userDoc.get().await()
             val alreadySeeded = profileSnap.getBoolean("seededDefaults") == true
-            if (alreadySeeded) return Result.success(Unit)
+            if (!alreadySeeded) {
+                val existingMenus = menusCol.limit(1).get().await()
+                val existingStalls = stallsCol.limit(1).get().await()
+                if (existingMenus.isEmpty && existingStalls.isEmpty) {
+                    seedSampleDataBatch()
+                }
 
-            val existingMenus = menusCol.limit(1).get().await()
-            val existingStalls = stallsCol.limit(1).get().await()
-            if (existingMenus.isEmpty && existingStalls.isEmpty) {
-                seedSampleDataBatch()
+                userDoc.update(
+                    mapOf(
+                        "seededDefaults" to true,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+                onTemplateChecked()
+                return Result.success(Unit)
             }
 
-            userDoc.update(
-                mapOf(
-                    "seededDefaults" to true,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            if (shouldCheckLegacySampleUpgrade) {
+                val existingDeposits = depositsCol.limit(1).get().await()
+                if (existingDeposits.isEmpty) {
+                    val stallDocs = stallsCol.get().await().documents
+                    val menuDocs = menusCol.get().await().documents
+                    val oldDefaultStallNames = setOf(
+                        "Lapak Kantin Sekolah",
+                        "Lapak Pasar Pagi",
+                        "Lapak Warung Kopi Simpang"
+                    )
+                    val oldDefaultMenuNames = setOf(
+                        "Risol Mayo",
+                        "Burger Mini",
+                        "Donat Cokelat",
+                        "Pastel Ayam",
+                        "Lemper Ayam"
+                    )
+                    val stallNames = stallDocs.mapNotNull { it.getString("name") }
+                    val menuNames = menuDocs.mapNotNull { it.getString("name") }
+                    val isOnlyOldSampleData =
+                        (stallNames.isEmpty() || stallNames.all { it in oldDefaultStallNames }) &&
+                            (menuNames.isEmpty() || menuNames.all { it in oldDefaultMenuNames })
+
+                    if (isOnlyOldSampleData) {
+                        clearCollection(pricesCol)
+                        clearCollection(stallsCol)
+                        clearCollection(menusCol)
+                        seedSampleDataBatch()
+                    }
+                }
+                onTemplateChecked()
+            }
+
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -583,12 +696,35 @@ class FirestoreAppRepository(
 
     private suspend fun seedSampleDataBatch() {
         val batch = db.batch()
+        // 3 produk dengan HPP dan harga jual kosong (0.0) agar diisi langsung oleh pengguna
         val sampleMenus = listOf(
-            MenuItemEntity(id = 1L, name = "Risol Mayo", hpp = 2000.0, price = 3500.0, unit = "pcs", isActive = true, photoUri = ImageStorageHelper.SAMPLE_PHOTO_RISOL_MAYO),
-            MenuItemEntity(id = 2L, name = "Burger Mini", hpp = 4500.0, price = 8000.0, unit = "pcs", isActive = true, photoUri = ImageStorageHelper.SAMPLE_PHOTO_BURGER_MINI),
-            MenuItemEntity(id = 3L, name = "Donat Cokelat", hpp = 2500.0, price = 5000.0, unit = "pcs", isActive = true, photoUri = ImageStorageHelper.SAMPLE_PHOTO_DONAT_COKELAT),
-            MenuItemEntity(id = 4L, name = "Pastel Ayam", hpp = 2000.0, price = 4000.0, unit = "pcs", isActive = true, photoUri = ImageStorageHelper.SAMPLE_PHOTO_PASTEL_AYAM),
-            MenuItemEntity(id = 5L, name = "Lemper Ayam", hpp = 2200.0, price = 4000.0, unit = "pcs", isActive = true, photoUri = ImageStorageHelper.SAMPLE_PHOTO_LEMPER_AYAM)
+            MenuItemEntity(
+                id = 1L,
+                name = "Burger",
+                hpp = 0.0,
+                price = 0.0,
+                unit = "pcs",
+                isActive = true,
+                photoUri = ImageStorageHelper.SAMPLE_PHOTO_BURGER_MINI
+            ),
+            MenuItemEntity(
+                id = 2L,
+                name = "Nasi Oseng Bakso Telur Bawang",
+                hpp = 0.0,
+                price = 0.0,
+                unit = "porsi",
+                isActive = true,
+                photoUri = null
+            ),
+            MenuItemEntity(
+                id = 3L,
+                name = "Sandwich",
+                hpp = 0.0,
+                price = 0.0,
+                unit = "pcs",
+                isActive = true,
+                photoUri = null
+            )
         )
         sampleMenus.forEach { m ->
             val data = buildMap<String, Any> {
@@ -605,10 +741,14 @@ class FirestoreAppRepository(
             batch.set(menusCol.document("menu_${m.id}"), data)
         }
 
+        // 6 lapak contoh (dapat diedit nama atau dihapus pengguna)
         val sampleStalls = listOf(
-            StallEntity(id = 1L, name = "Lapak Kantin Sekolah", address = "Jl. Pendidikan No. 12", notes = "Buka 06:30 - 14:00", isActive = true),
-            StallEntity(id = 2L, name = "Lapak Pasar Pagi", address = "Blok B, Pintu Masuk Utama", notes = "Ramai pukul 06:00 - 10:00", isActive = true),
-            StallEntity(id = 3L, name = "Lapak Warung Kopi Simpang", address = "Simpang Tiga Utama", notes = "Setor pagi & sore", isActive = true)
+            StallEntity(id = 1L, name = "Tamba Rejo", address = "", notes = "", isActive = true),
+            StallEntity(id = 2L, name = "Tugu Pemudah", address = "", notes = "", isActive = true),
+            StallEntity(id = 3L, name = "SMANsa", address = "", notes = "", isActive = true),
+            StallEntity(id = 4L, name = "Pendopo", address = "", notes = "", isActive = true),
+            StallEntity(id = 5L, name = "Mamiliu", address = "", notes = "", isActive = true),
+            StallEntity(id = 6L, name = "Ganjaran", address = "", notes = "", isActive = true)
         )
         sampleStalls.forEach { s ->
             batch.set(
@@ -625,10 +765,21 @@ class FirestoreAppRepository(
             )
         }
 
+        // Pemetaan produk yang disetor ke masing-masing lapak (harga jual masih kosong / 0.0)
+        // menuId: 1L = Burger, 2L = Nasi Oseng Bakso Telur Bawang, 3L = Sandwich
         val samplePrices = listOf(
-            Triple(1L, 1L, 3500.0), Triple(1L, 2L, 8000.0), Triple(1L, 3L, 5000.0), Triple(1L, 4L, 4000.0), Triple(1L, 5L, 4000.0),
-            Triple(2L, 1L, 4000.0), Triple(2L, 2L, 8500.0), Triple(2L, 3L, 5500.0), Triple(2L, 4L, 4000.0), Triple(2L, 5L, 4500.0),
-            Triple(3L, 1L, 4000.0), Triple(3L, 2L, 9000.0), Triple(3L, 3L, 5000.0), Triple(3L, 4L, 4500.0), Triple(3L, 5L, 4500.0)
+            // 1. Tamba Rejo: Burger, Nasi Oseng Bakso Telur Bawang
+            Triple(1L, 1L, 0.0), Triple(1L, 2L, 0.0),
+            // 2. Tugu Pemudah: Sandwich, Burger, Nasi Oseng Bakso Telur Bawang
+            Triple(2L, 3L, 0.0), Triple(2L, 1L, 0.0), Triple(2L, 2L, 0.0),
+            // 3. SMANsa: Sandwich, Burger, Nasi Oseng Bakso Telur Bawang
+            Triple(3L, 3L, 0.0), Triple(3L, 1L, 0.0), Triple(3L, 2L, 0.0),
+            // 4. Pendopo: Burger
+            Triple(4L, 1L, 0.0),
+            // 5. Mamiliu: Sandwich, Burger, Nasi Oseng Bakso Telur Bawang
+            Triple(5L, 3L, 0.0), Triple(5L, 1L, 0.0), Triple(5L, 2L, 0.0),
+            // 6. Ganjaran: Sandwich, Burger, Nasi Oseng Bakso Telur Bawang
+            Triple(6L, 3L, 0.0), Triple(6L, 1L, 0.0), Triple(6L, 2L, 0.0)
         )
         samplePrices.forEachIndexed { idx, (stallId, menuId, price) ->
             batch.set(
@@ -670,6 +821,9 @@ class FirestoreAppRepository(
         }
         val payments = paymentsCol.get().await().documents.mapNotNull {
             it.toObject(PaymentDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
+        }
+        val expenses = expensesCol.get().await().documents.mapNotNull {
+            it.toObject(ExpenseDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
         }
 
         val stallsArray = JSONArray()
@@ -757,6 +911,20 @@ class FirestoreAppRepository(
         }
         root.put("payments", paymentsArray)
 
+        val expensesArray = JSONArray()
+        expenses.forEach { ex ->
+            expensesArray.put(JSONObject().apply {
+                put("id", ex.id)
+                put("title", ex.title)
+                put("category", ex.category)
+                put("amount", ex.amount)
+                put("date", ex.date)
+                put("notes", ex.notes)
+                put("createdAt", ex.createdAt)
+            })
+        }
+        root.put("expenses", expensesArray)
+
         root.toString(2)
     }
 
@@ -769,6 +937,7 @@ class FirestoreAppRepository(
             }
 
             // Clear current user subcollections in safe chunks
+            clearCollection(expensesCol)
             clearCollection(paymentsCol)
             clearCollection(depositItemsCol)
             clearCollection(depositsCol)
@@ -881,6 +1050,25 @@ class FirestoreAppRepository(
                             amountPaid = if (obj.has("amountPaid")) obj.getDouble("amountPaid") else obj.optDouble("amount", 0.0),
                             paymentDate = obj.getString("paymentDate"),
                             paymentMethod = obj.optString("paymentMethod", obj.optString("method", "Tunai")),
+                            notes = obj.optString("notes", ""),
+                            createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+                        )
+                    )
+                }
+            }
+
+            if (root.has("expenses")) {
+                val arr = root.getJSONArray("expenses")
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val expId = obj.optLong("id", 0L).takeIf { it > 0L } ?: nextLocalId()
+                    insertExpense(
+                        ExpenseEntity(
+                            id = expId,
+                            title = obj.getString("title"),
+                            category = obj.optString("category", ExpenseCategory.OPERASIONAL),
+                            amount = obj.optDouble("amount", 0.0),
+                            date = obj.getString("date"),
                             notes = obj.optString("notes", ""),
                             createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                         )

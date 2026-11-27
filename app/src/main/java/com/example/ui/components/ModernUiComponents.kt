@@ -13,18 +13,18 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -35,19 +35,31 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.EmeraldDarkGradientEnd
+import com.example.ui.theme.EmeraldDarkGradientStart
 import com.example.ui.theme.EmeraldGradientEnd
 import com.example.ui.theme.EmeraldGradientStart
+import com.example.ui.theme.NeuHighlightDark
+import com.example.ui.theme.NeuHighlightLight
+import com.example.ui.theme.NeuShadowDark
+import com.example.ui.theme.NeuShadowLight
 import com.example.ui.theme.SoftDeleteBgDark
 import com.example.ui.theme.SoftDeleteBgLight
 import com.example.ui.theme.SoftDeleteIcon
@@ -56,8 +68,125 @@ import com.example.ui.theme.SoftEditBgLight
 import com.example.ui.theme.SoftEditIcon
 
 /**
- * Primary CTA button with subtle deep emerald gradient, rounded-2xl corners,
- * soft green shadow, and tactile active scale-95 press animation.
+ * Soft Neumorphism surface modifier with subtle top-left highlight, soft bottom-right shadow,
+ * and smooth bevel border tuned automatically for Light Mode (#EEF2F0 / #F4F7F5) and
+ * Dark Mode (#141A18 / #1C2421).
+ */
+fun Modifier.neumorphicSurface(
+    cornerRadius: Dp = 16.dp,
+    containerColor: Color? = null,
+    pressed: Boolean = false,
+    accentBorderColor: Color? = null,
+    elevationScale: Float = 1f
+): Modifier = composed {
+    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+    val fill = containerColor ?: MaterialTheme.colorScheme.surface
+    val topHighlight = if (isDark) NeuHighlightDark else NeuHighlightLight
+    val bottomShadow = if (isDark) NeuShadowDark else NeuShadowLight
+
+    this.drawBehind {
+        val radiusPx = cornerRadius.toPx()
+        val cr = CornerRadius(radiusPx, radiusPx)
+
+        if (!pressed) {
+            val offsetPrimary = (3.dp.toPx()) * elevationScale
+            val offsetSoft = (1.5.dp.toPx()) * elevationScale
+
+            // Outer soft dark shadow (bottom-right)
+            drawRoundRect(
+                color = bottomShadow.copy(alpha = if (isDark) 0.55f else 0.72f),
+                topLeft = Offset(offsetPrimary, offsetPrimary),
+                size = Size(size.width, size.height),
+                cornerRadius = cr
+            )
+            // Outer soft light highlight (top-left)
+            drawRoundRect(
+                color = topHighlight.copy(alpha = if (isDark) 0.42f else 0.85f),
+                topLeft = Offset(-offsetSoft, -offsetSoft),
+                size = Size(size.width, size.height),
+                cornerRadius = cr
+            )
+        }
+
+        // Surface body
+        drawRoundRect(
+            color = fill,
+            topLeft = Offset.Zero,
+            size = size,
+            cornerRadius = cr
+        )
+
+        // Subtle inner-bevel highlight border (or accented border when selected)
+        if (accentBorderColor != null) {
+            drawRoundRect(
+                color = accentBorderColor,
+                topLeft = Offset.Zero,
+                size = size,
+                cornerRadius = cr,
+                style = Stroke(width = 1.5.dp.toPx())
+            )
+        } else {
+            val strokeColor1 = if (pressed) bottomShadow.copy(alpha = 0.5f) else topHighlight.copy(alpha = if (isDark) 0.55f else 0.9f)
+            val strokeColor2 = if (pressed) topHighlight.copy(alpha = 0.3f) else bottomShadow.copy(alpha = if (isDark) 0.65f else 0.45f)
+            drawRoundRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(strokeColor1, strokeColor2),
+                    start = Offset.Zero,
+                    end = Offset(size.width, size.height)
+                ),
+                topLeft = Offset.Zero,
+                size = size,
+                cornerRadius = cr,
+                style = Stroke(width = 1.dp.toPx())
+            )
+        }
+    }
+}
+
+/**
+ * Reusable Soft Neumorphic Card container with zero native Material shadow clipping.
+ */
+@Composable
+fun NeumorphicCard(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 16.dp,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    accentBorderColor: Color? = null,
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(cornerRadius)
+    if (onClick != null) {
+        Card(
+            onClick = onClick,
+            shape = shape,
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
+            modifier = modifier.neumorphicSurface(
+                cornerRadius = cornerRadius,
+                containerColor = containerColor,
+                accentBorderColor = accentBorderColor
+            ),
+            content = content
+        )
+    } else {
+        Card(
+            shape = shape,
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            modifier = modifier.neumorphicSurface(
+                cornerRadius = cornerRadius,
+                containerColor = containerColor,
+                accentBorderColor = accentBorderColor
+            ),
+            content = content
+        )
+    }
+}
+
+/**
+ * Primary CTA button with subtle emerald gradient, soft neumorphic shadow,
+ * 16.dp radius, and tactile scale-95 press animation.
  */
 @Composable
 fun ModernPrimaryButton(
@@ -66,15 +195,24 @@ fun ModernPrimaryButton(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
     enabled: Boolean = true,
-    height: Dp = 52.dp,
-    gradientColors: List<Color> = listOf(EmeraldGradientStart, EmeraldGradientEnd),
-    shadowColor: Color = EmeraldGradientStart,
+    height: Dp = 48.dp,
+    gradientColors: List<Color>? = null,
+    shadowColor: Color? = null,
     contentColor: Color = Color.White
 ) {
+    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+    val defaultGradient = if (isDark) {
+        listOf(EmeraldDarkGradientStart, EmeraldDarkGradientEnd)
+    } else {
+        listOf(EmeraldGradientStart, EmeraldGradientEnd)
+    }
+    val resolvedColors = gradientColors ?: defaultGradient
+    val resolvedShadow = shadowColor ?: resolvedColors.first()
+
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.95f else 1f,
+        targetValue = if (isPressed && enabled) 0.96f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
@@ -84,7 +222,7 @@ fun ModernPrimaryButton(
 
     val shape = RoundedCornerShape(16.dp)
     val effectiveColors = if (enabled) {
-        gradientColors
+        resolvedColors
     } else {
         listOf(
             MaterialTheme.colorScheme.surfaceVariant,
@@ -98,20 +236,25 @@ fun ModernPrimaryButton(
             .scale(scale)
             .height(height)
             .shadow(
-                elevation = if (enabled && !isPressed) 8.dp else 2.dp,
+                elevation = if (enabled && !isPressed) 6.dp else 1.dp,
                 shape = shape,
-                ambientColor = shadowColor.copy(alpha = 0.45f),
-                spotColor = shadowColor.copy(alpha = 0.55f)
+                ambientColor = resolvedShadow.copy(alpha = 0.40f),
+                spotColor = resolvedShadow.copy(alpha = 0.48f)
             )
             .clip(shape)
             .background(Brush.horizontalGradient(effectiveColors))
+            .border(
+                width = 1.dp,
+                color = Color.White.copy(alpha = if (enabled) 0.18f else 0.06f),
+                shape = shape
+            )
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
                 indication = ripple(color = Color.White.copy(alpha = 0.25f)),
                 onClick = onClick
             )
-            .padding(horizontal = 18.dp)
+            .padding(horizontal = 16.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -122,13 +265,13 @@ fun ModernPrimaryButton(
                     imageVector = icon,
                     contentDescription = null,
                     tint = if (enabled) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(19.dp)
+                    modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
             }
             Text(
                 text = text,
-                fontSize = 15.sp,
+                fontSize = 14.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (enabled) contentColor else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -139,8 +282,8 @@ fun ModernPrimaryButton(
 }
 
 /**
- * Compact rounded-square floating add button (48.dp × 48.dp) with deep emerald gradient,
- * soft green shadow, and tactile scale-95 press animation.
+ * Compact rounded-square floating add button (48.dp × 48.dp) with emerald gradient,
+ * soft neumorphic shadow, and tactile press animation.
  */
 @Composable
 fun ModernPrimaryFab(
@@ -149,6 +292,12 @@ fun ModernPrimaryFab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+    val gradColors = if (isDark) {
+        listOf(EmeraldDarkGradientStart, EmeraldDarkGradientEnd)
+    } else {
+        listOf(EmeraldGradientStart, EmeraldGradientEnd)
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -159,7 +308,7 @@ fun ModernPrimaryFab(
         ),
         label = "PrimaryFabScale"
     )
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(15.dp)
 
     Box(
         contentAlignment = Alignment.Center,
@@ -167,13 +316,14 @@ fun ModernPrimaryFab(
             .scale(scale)
             .size(48.dp)
             .shadow(
-                elevation = if (isPressed) 2.dp else 8.dp,
+                elevation = if (isPressed) 2.dp else 7.dp,
                 shape = shape,
-                ambientColor = EmeraldGradientStart.copy(alpha = 0.45f),
-                spotColor = EmeraldGradientStart.copy(alpha = 0.55f)
+                ambientColor = gradColors.first().copy(alpha = 0.45f),
+                spotColor = gradColors.first().copy(alpha = 0.55f)
             )
             .clip(shape)
-            .background(Brush.linearGradient(listOf(EmeraldGradientStart, EmeraldGradientEnd)))
+            .background(Brush.linearGradient(gradColors))
+            .border(1.dp, Color.White.copy(alpha = 0.2f), shape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(color = Color.White.copy(alpha = 0.28f)),
@@ -197,8 +347,14 @@ fun ModernSmallAddSquareButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 40.dp
+    size: Dp = 38.dp
 ) {
+    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+    val gradColors = if (isDark) {
+        listOf(EmeraldDarkGradientStart, EmeraldDarkGradientEnd)
+    } else {
+        listOf(EmeraldGradientStart, EmeraldGradientEnd)
+    }
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -217,7 +373,7 @@ fun ModernSmallAddSquareButton(
             .scale(scale)
             .size(size)
             .clip(shape)
-            .background(Brush.linearGradient(listOf(EmeraldGradientStart, EmeraldGradientEnd)))
+            .background(Brush.linearGradient(gradColors))
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(color = Color.White.copy(alpha = 0.28f)),
@@ -228,24 +384,25 @@ fun ModernSmallAddSquareButton(
             imageVector = ModernIcons.Plus,
             contentDescription = contentDescription,
             tint = Color.White,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(19.dp)
         )
     }
 }
 
 /**
- * Rounded-xl pastel gradient icon container for Summary Cards and Menu items.
+ * Soft Neumorphic icon badge with subtle pastel tint and top-left light rim.
  */
 @Composable
 fun PastelIconContainer(
     icon: ImageVector,
     accentColor: Color,
     contentDescription: String? = null,
-    size: Dp = 44.dp,
-    iconSize: Dp = 21.dp,
-    cornerRadius: Dp = 14.dp,
+    size: Dp = 38.dp,
+    iconSize: Dp = 18.dp,
+    cornerRadius: Dp = 12.dp,
     modifier: Modifier = Modifier
 ) {
+    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
     val shape = RoundedCornerShape(cornerRadius)
     Box(
         contentAlignment = Alignment.Center,
@@ -255,14 +412,14 @@ fun PastelIconContainer(
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        accentColor.copy(alpha = 0.20f),
-                        accentColor.copy(alpha = 0.08f)
+                        accentColor.copy(alpha = if (isDark) 0.22f else 0.16f),
+                        accentColor.copy(alpha = if (isDark) 0.10f else 0.07f)
                     )
                 )
             )
             .border(
                 width = 1.dp,
-                color = accentColor.copy(alpha = 0.16f),
+                color = if (isDark) accentColor.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.75f),
                 shape = shape
             )
     ) {
@@ -286,7 +443,7 @@ fun ActiveCornerCheckBadge(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .size(20.dp)
+            .size(19.dp)
             .clip(CircleShape)
             .background(badgeColor)
             .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
@@ -295,13 +452,13 @@ fun ActiveCornerCheckBadge(
             imageVector = ModernIcons.Check,
             contentDescription = null,
             tint = Color.White,
-            modifier = Modifier.size(12.dp)
+            modifier = Modifier.size(11.dp)
         )
     }
 }
 
 /**
- * Sleek rounded-full capsule Filter Chip with smooth active/inactive color transitions.
+ * Soft Neumorphic rounded-full capsule Filter Chip.
  */
 @Composable
 fun ModernFilterPill(
@@ -323,33 +480,35 @@ fun ModernFilterPill(
         animationSpec = tween(180),
         label = "FilterPillContent"
     )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) activeContainerColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-        animationSpec = tween(180),
-        label = "FilterPillBorder"
-    )
 
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(50),
-        color = bgColor,
-        border = BorderStroke(1.dp, borderColor),
-        shadowElevation = if (selected) 2.dp else 0.dp,
-        modifier = modifier.height(36.dp)
+        color = Color.Transparent,
+        shadowElevation = 0.dp,
+        modifier = modifier
+            .height(34.dp)
+            .neumorphicSurface(
+                cornerRadius = 17.dp,
+                containerColor = bgColor,
+                pressed = selected,
+                accentBorderColor = if (selected) activeContainerColor else null,
+                elevationScale = 0.65f
+            )
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 5.dp)
         ) {
             if (icon != null) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = contentColor,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(14.dp)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(5.dp))
             }
             Text(
                 text = label,
@@ -365,7 +524,7 @@ fun ModernFilterPill(
 }
 
 /**
- * Tactile thumb-friendly Counter (- 0 +) with separated rounded buttons and contrasting colors.
+ * Tactile thumb-friendly Counter (- 0 +) with soft neumorphic buttons.
  */
 @Composable
 fun ModernQuantityStepper(
@@ -379,35 +538,33 @@ fun ModernQuantityStepper(
     accentColor: Color = MaterialTheme.colorScheme.primary,
     compact: Boolean = false
 ) {
-    val buttonSize = if (compact) 32.dp else 36.dp
-    val iconSize = if (compact) 15.dp else 17.dp
-    val corner = if (compact) 10.dp else 12.dp
-    val numSize = if (compact) 14.sp else 16.sp
+    val buttonSize = if (compact) 30.dp else 34.dp
+    val iconSize = if (compact) 14.dp else 16.dp
+    val corner = if (compact) 10.dp else 11.dp
+    val numSize = if (compact) 13.5.sp else 15.5.sp
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp),
         modifier = modifier
     ) {
-        // Minus button
         Surface(
             onClick = onDecrease,
             enabled = canDecrease,
             shape = RoundedCornerShape(corner),
-            color = if (canDecrease) {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f)
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-            },
-            border = BorderStroke(
-                width = 1.dp,
-                color = if (canDecrease) {
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
-                } else {
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
-                }
-            ),
-            modifier = Modifier.size(buttonSize)
+            color = Color.Transparent,
+            modifier = Modifier
+                .size(buttonSize)
+                .neumorphicSurface(
+                    cornerRadius = corner,
+                    containerColor = if (canDecrease) {
+                        MaterialTheme.colorScheme.surface
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                    },
+                    pressed = !canDecrease,
+                    elevationScale = 0.6f
+                )
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(
@@ -423,20 +580,19 @@ fun ModernQuantityStepper(
             }
         }
 
-        // Count display
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .widthIn(min = if (compact) 28.dp else 34.dp)
+                .widthIn(min = if (compact) 26.dp else 32.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .then(
                     if (onValueClick != null) {
                         Modifier
                             .background(accentColor.copy(alpha = 0.08f))
                             .clickable(onClick = onValueClick)
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
                     } else {
-                        Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                        Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
                     }
                 )
         ) {
@@ -449,7 +605,6 @@ fun ModernQuantityStepper(
             )
         }
 
-        // Plus button
         Surface(
             onClick = onIncrease,
             enabled = canIncrease,
@@ -471,7 +626,7 @@ fun ModernQuantityStepper(
 }
 
 /**
- * Semantic pill button for Remaining Food Condition quick-presets (Semua Layak, Semua Rusak, Semua Konsumsi).
+ * Semantic pill button for Remaining Food Condition quick-presets.
  */
 @Composable
 fun SemanticConditionPill(
@@ -500,7 +655,7 @@ fun SemanticConditionPill(
             width = if (selected) 1.5.dp else 1.dp,
             color = if (selected) semanticColor else semanticColor.copy(alpha = 0.35f)
         ),
-        modifier = modifier.height(32.dp)
+        modifier = modifier.height(31.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -530,15 +685,15 @@ fun SemanticConditionPill(
 }
 
 /**
- * Soft-tinted square action buttons for Edit (slate-blue tint) and Delete (soft rose tint)
- * with generous touch targets and crisp rounded Lucide icons.
+ * Soft-neumorphic square action buttons for Edit and Delete.
  */
 @Composable
 fun SoftEditButton(
     onClick: () -> Unit,
     contentDescription: String,
     modifier: Modifier = Modifier,
-    label: String? = null
+    label: String? = null,
+    size: Dp = 36.dp
 ) {
     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
     val bgColor = if (isDark) SoftEditBgDark else SoftEditBgLight
@@ -547,26 +702,31 @@ fun SoftEditButton(
     Surface(
         onClick = onClick,
         shape = shape,
-        color = bgColor,
-        border = BorderStroke(1.dp, SoftEditIcon.copy(alpha = 0.22f)),
-        modifier = if (label == null) modifier.size(38.dp) else modifier.height(38.dp)
+        color = Color.Transparent,
+        modifier = (if (label == null) modifier.size(size) else modifier.height(size))
+            .neumorphicSurface(
+                cornerRadius = 11.dp,
+                containerColor = bgColor,
+                accentBorderColor = SoftEditIcon.copy(alpha = 0.22f),
+                elevationScale = 0.55f
+            )
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = if (label == null) 0.dp else 12.dp)
+            modifier = Modifier.padding(horizontal = if (label == null) 0.dp else 10.dp)
         ) {
             Icon(
                 imageVector = ModernIcons.Pencil,
                 contentDescription = contentDescription,
                 tint = SoftEditIcon,
-                modifier = Modifier.size(17.dp)
+                modifier = Modifier.size(16.dp)
             )
             if (label != null) {
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(5.dp))
                 Text(
                     text = label,
-                    fontSize = 12.sp,
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = SoftEditIcon,
                     maxLines = 1
@@ -580,7 +740,8 @@ fun SoftEditButton(
 fun SoftDeleteButton(
     onClick: () -> Unit,
     contentDescription: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    size: Dp = 36.dp
 ) {
     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
     val bgColor = if (isDark) SoftDeleteBgDark else SoftDeleteBgLight
@@ -589,16 +750,22 @@ fun SoftDeleteButton(
     Surface(
         onClick = onClick,
         shape = shape,
-        color = bgColor,
-        border = BorderStroke(1.dp, SoftDeleteIcon.copy(alpha = 0.22f)),
-        modifier = modifier.size(38.dp)
+        color = Color.Transparent,
+        modifier = modifier
+            .size(size)
+            .neumorphicSurface(
+                cornerRadius = 11.dp,
+                containerColor = bgColor,
+                accentBorderColor = SoftDeleteIcon.copy(alpha = 0.22f),
+                elevationScale = 0.55f
+            )
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = ModernIcons.Trash2,
                 contentDescription = contentDescription,
                 tint = SoftDeleteIcon,
-                modifier = Modifier.size(17.dp)
+                modifier = Modifier.size(16.dp)
             )
         }
     }

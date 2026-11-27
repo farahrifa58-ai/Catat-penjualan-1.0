@@ -97,4 +97,12 @@ class UserPreferences(context: Context) {
     fun markDefaultExamplesSeeded() {
         prefs.edit().putBoolean("has_seeded_default_examples_v1", true).apply()
     }
+
+    fun hasAppliedCustomStallTemplateV2(userId: String): Boolean {
+        return prefs.getBoolean("has_applied_custom_stall_template_v2_$userId", false)
+    }
+
+    fun markCustomStallTemplateV2Applied(userId: String) {
+        prefs.edit().putBoolean("has_applied_custom_stall_template_v2_$userId", true).apply()
+    }
 }

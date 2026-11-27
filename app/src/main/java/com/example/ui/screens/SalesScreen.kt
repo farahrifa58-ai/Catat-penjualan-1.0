@@ -48,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
@@ -69,6 +70,7 @@ import com.example.ui.components.ModernPrimaryButton
 import com.example.ui.components.ModernQuantityStepper
 import com.example.ui.components.ModernSmallAddSquareButton
 import com.example.ui.components.PastelIconContainer
+import com.example.ui.components.neumorphicSurface
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusGreen
 import com.example.ui.viewmodel.MainViewModel
@@ -172,33 +174,35 @@ fun SalesScreen(
         modifier = modifier.fillMaxSize()
     ) { currentStallId ->
         if (currentStallId == null) {
-            // === VIEW A: STALL CARDS OVERVIEW ===
+            // === VIEW A: COMPACT NEUMORPHIC STALL CARDS OVERVIEW ===
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 // Header Card
                 item {
                     Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = subtleBorder,
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .neumorphicSurface(cornerRadius = 16.dp, elevationScale = 0.85f)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
+                        Column(modifier = Modifier.padding(12.dp)) {
                             Text(
                                 text = strings.inputHasilPenjualan,
-                                fontSize = 18.sp,
+                                fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = strings.ketukLapakPenjualan,
-                                fontSize = 12.5.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -211,18 +215,18 @@ fun SalesScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 4.dp)
+                            .padding(top = 2.dp)
                     ) {
                         Text(
                             text = strings.daftarLapakSetoran,
-                            fontSize = 15.5.sp,
+                            fontSize = 14.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         if (displayStalls.isNotEmpty()) {
                             Text(
                                 text = strings.lapakTerdaftarTemplate.format(displayStalls.size),
-                                fontSize = 12.sp,
+                                fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -232,25 +236,27 @@ fun SalesScreen(
                 if (displayStalls.isEmpty()) {
                     item {
                         Card(
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = subtleBorder,
-                            modifier = Modifier.fillMaxWidth()
+                            shape = RoundedCornerShape(15.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .neumorphicSurface(cornerRadius = 15.dp)
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
                             ) {
                                 Text(
                                     text = strings.belumAdaLapakTerdaftar,
-                                    fontSize = 13.5.sp,
+                                    fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.weight(1f)
                                 )
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
                                 ModernSmallAddSquareButton(
                                     contentDescription = strings.tambahLapakPendek,
                                     onClick = { viewModel.navigateTo(ScreenDestination.MENU) },
@@ -276,31 +282,34 @@ fun SalesScreen(
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         }
 
+                        val accentBorder = when {
+                            hasSale -> StatusGreen.copy(alpha = 0.45f)
+                            isHoliday -> StatusAmber.copy(alpha = 0.5f)
+                            else -> null
+                        }
+
                         Card(
                             onClick = {
                                 openedStallId = stall.id
                                 selectedDepositId = latestDep?.deposit?.id
                             },
-                            shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(
-                                width = if (hasSale || isHoliday) 1.2.dp else 1.dp,
-                                color = when {
-                                    hasSale -> StatusGreen.copy(alpha = 0.35f)
-                                    isHoliday -> StatusAmber.copy(alpha = 0.4f)
-                                    else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
-                                }
-                            ),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
+                            shape = RoundedCornerShape(15.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .neumorphicSurface(
+                                    cornerRadius = 15.dp,
+                                    accentBorderColor = accentBorder,
+                                    elevationScale = 0.8f
+                                )
                                 .testTag("sales_stall_select_${stall.id}")
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 14.dp)
+                                    .padding(horizontal = 11.dp, vertical = 9.dp)
                             ) {
                                 if (stallPhotoModel != null) {
                                     AsyncImage(
@@ -308,55 +317,35 @@ fun SalesScreen(
                                         contentDescription = stall.name,
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier
-                                            .size(48.dp)
-                                            .clip(RoundedCornerShape(14.dp))
+                                            .size(38.dp)
+                                            .clip(RoundedCornerShape(11.dp))
                                             .border(
                                                 1.dp,
                                                 accentColor.copy(alpha = 0.25f),
-                                                RoundedCornerShape(14.dp)
+                                                RoundedCornerShape(11.dp)
                                             )
                                     )
                                 } else {
                                     PastelIconContainer(
                                         icon = if (isHoliday) ModernIcons.UmbrellaHoliday else ModernIcons.Store,
                                         accentColor = accentColor,
-                                        size = 48.dp,
-                                        iconSize = 22.dp,
-                                        cornerRadius = 14.dp
+                                        size = 38.dp,
+                                        iconSize = 18.dp,
+                                        cornerRadius = 11.dp
                                     )
                                 }
 
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
 
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = stall.name,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 15.5.sp,
+                                        fontSize = 14.sp,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    if (latestDep != null) {
-                                        Text(
-                                            text = FormatUtils.formatDateDisplay(latestDep.deposit.date, isEnglish),
-                                            fontSize = 12.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    } else if (stall.address.isNotBlank()) {
-                                        Text(
-                                            text = stall.address,
-                                            fontSize = 12.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-
-                                    Spacer(modifier = Modifier.height(5.dp))
-
                                     val (statusText, statusColor, statusBg) = when {
                                         isHoliday -> Triple(
                                             strings.lapakLiburLabel,
@@ -380,37 +369,40 @@ fun SalesScreen(
                                         )
                                     }
 
+                                    Spacer(modifier = Modifier.height(3.dp))
+
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(50))
                                             .background(statusBg)
-                                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                                            .padding(horizontal = 8.dp, vertical = 2.dp)
                                     ) {
                                         Text(
                                             text = statusText,
-                                            fontSize = 11.sp,
+                                            fontSize = 10.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = statusColor,
                                             maxLines = 1,
+                                            softWrap = false,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.width(10.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
 
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .size(28.dp)
+                                        .clip(RoundedCornerShape(9.dp))
                                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
                                 ) {
                                     Icon(
                                         imageVector = ModernIcons.ChevronRight,
                                         contentDescription = stall.name,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
                             }
@@ -438,13 +430,14 @@ fun SalesScreen(
                 // Stall Header + Back + Deposit Date Pills
                 item {
                     Card(
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = subtleBorder,
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .neumorphicSurface(cornerRadius = 16.dp)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
+                        Column(modifier = Modifier.padding(12.dp)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth()
@@ -669,15 +662,15 @@ fun SalesScreen(
                         }
 
                         Card(
-                            shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = subtleBorder,
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .neumorphicSurface(cornerRadius = 16.dp, elevationScale = 0.85f)
                                 .testTag("sales_item_card_${item.entity.id}")
                         ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
+                            Column(modifier = Modifier.padding(12.dp)) {
                                 // Product Header Row
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
