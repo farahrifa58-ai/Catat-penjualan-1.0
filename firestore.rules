@@ -86,6 +86,7 @@ service cloud.firestore {
              data.address is string && data.address.size() <= 250 &&
              data.notes is string && data.notes.size() <= 300 &&
              (!('photoUri' in data) || (data.photoUri is string && data.photoUri.size() <= 500)) &&
+             (!('commissionPerItem' in data) || (data.commissionPerItem is number && data.commissionPerItem >= 0)) &&
              data.active is bool &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
@@ -96,6 +97,7 @@ service cloud.firestore {
              data.stallId is int && data.stallId >= 1 &&
              data.menuId is int && data.menuId >= 1 &&
              data.price is number && data.price >= 0 &&
+             (!('customCommission' in data) || (data.customCommission is number && data.customCommission >= 0)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -119,6 +121,8 @@ service cloud.firestore {
              data.menuName is string && data.menuName.size() >= 1 && data.menuName.size() <= 120 &&
              data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 40 &&
              data.priceSnapshot is number && data.priceSnapshot >= 0 &&
+             (!('consumerPriceSnapshot' in data) || (data.consumerPriceSnapshot is number && data.consumerPriceSnapshot >= 0)) &&
+             (!('commissionSnapshot' in data) || (data.commissionSnapshot is number && data.commissionSnapshot >= 0)) &&
              data.quantitySent is int && data.quantitySent >= 0 &&
              data.quantitySold is int && data.quantitySold >= 0 && data.quantitySold <= data.quantitySent &&
              data.recordedSale is bool &&
@@ -218,6 +222,8 @@ service cloud.firestore {
                          'licenseCode', 'registeredDeviceId', 'active', 'seededDefaults', 'createdAt', 'updatedAt'
                        ]) &&
                        isValidUserProfile(incoming()) && (
+                         // Direct Google Sign-In access (remove this line when re-enabling license activation)
+                         incoming().licenseCode == 'OPEN-ACCESS' ||
                          (isAdmin() && incoming().licenseCode == 'ADMIN-OWNER') ||
                          (
                            isValidId(incoming().licenseCode) &&
@@ -286,14 +292,14 @@ service cloud.firestore {
         allow create: if isOwner(userId) &&
                          isValidId(stallId) &&
                          incoming().keys().hasAll(['localId', 'name', 'address', 'notes', 'active', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['localId', 'name', 'address', 'notes', 'photoUri', 'active', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['localId', 'name', 'address', 'notes', 'photoUri', 'commissionPerItem', 'active', 'createdAt', 'updatedAt']) &&
                          isValidStall(incoming());
         allow update: if isOwner(userId) &&
                          isValidId(stallId) &&
                          isValidStall(incoming()) &&
                          incoming().localId == existing().localId &&
                          incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'address', 'notes', 'photoUri', 'active', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'address', 'notes', 'photoUri', 'commissionPerItem', 'active', 'updatedAt']);
         allow delete: if isOwner(userId) && isValidId(stallId);
       }
 
@@ -304,7 +310,7 @@ service cloud.firestore {
         allow create: if isOwner(userId) &&
                          isValidId(priceId) &&
                          incoming().keys().hasAll(['localId', 'stallId', 'menuId', 'price', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['localId', 'stallId', 'menuId', 'price', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['localId', 'stallId', 'menuId', 'price', 'customCommission', 'createdAt', 'updatedAt']) &&
                          isValidStallMenuPrice(incoming());
         allow update: if isOwner(userId) &&
                          isValidId(priceId) &&
@@ -313,7 +319,7 @@ service cloud.firestore {
                          incoming().stallId == existing().stallId &&
                          incoming().menuId == existing().menuId &&
                          incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['price', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['price', 'customCommission', 'updatedAt']);
         allow delete: if isOwner(userId) && isValidId(priceId);
       }
 
@@ -348,6 +354,7 @@ service cloud.firestore {
                          ]) &&
                          incoming().keys().hasOnly([
                            'localId', 'depositId', 'menuId', 'menuName', 'unit', 'priceSnapshot',
+                           'consumerPriceSnapshot', 'commissionSnapshot',
                            'quantitySent', 'quantitySold', 'recordedSale',
                            'damagedQty', 'resaleableQty', 'selfConsumedQty', 'createdAt', 'updatedAt'
                          ]) &&
@@ -359,7 +366,8 @@ service cloud.firestore {
                          incoming().depositId == existing().depositId &&
                          incoming().createdAt == existing().createdAt &&
                          incoming().diff(existing()).affectedKeys().hasOnly([
-                           'menuName', 'unit', 'priceSnapshot', 'quantitySent', 'quantitySold',
+                           'menuName', 'unit', 'priceSnapshot', 'consumerPriceSnapshot', 'commissionSnapshot',
+                           'quantitySent', 'quantitySold',
                            'recordedSale', 'damagedQty', 'resaleableQty', 'selfConsumedQty', 'updatedAt'
                          ]);
         allow delete: if isOwner(userId) && isValidId(itemId);

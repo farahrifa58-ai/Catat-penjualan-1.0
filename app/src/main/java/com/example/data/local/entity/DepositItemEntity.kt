@@ -24,6 +24,8 @@ data class DepositItemEntity(
     val menuId: Long? = null,
     val menuName: String,
     val priceSnapshot: Double,
+    val consumerPriceSnapshot: Double = 0.0,
+    val commissionSnapshot: Double = 0.0,
     val unit: String = "pcs",
     val quantitySent: Int,
     val quantitySold: Int = 0,
@@ -37,6 +39,9 @@ data class DepositItemEntity(
 
     val subtotalBill: Double
         get() = quantitySold * priceSnapshot
+
+    val totalCommission: Double
+        get() = quantitySold * commissionSnapshot
 
     val conditionSum: Int
         get() = resaleableQty + damagedQty + selfConsumedQty

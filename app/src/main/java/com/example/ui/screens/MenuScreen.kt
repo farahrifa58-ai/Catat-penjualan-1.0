@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,21 +24,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Fastfood
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.RestaurantMenu
-import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -62,6 +53,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -77,6 +69,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -86,9 +79,11 @@ import com.example.data.local.entity.MenuItemEntity
 import com.example.data.local.entity.StallEntity
 import com.example.data.local.entity.StallMenuPriceEntity
 import com.example.model.AppLanguage
+import com.example.model.AppStrings
 import com.example.model.LucideUtensilsCrossedIcon
 import com.example.model.TranslationHelper
 import com.example.ui.components.ActiveCornerCheckBadge
+import com.example.ui.components.CompactRupiahInput
 import com.example.ui.components.ModernIcons
 import com.example.ui.components.ModernPrimaryFab
 import com.example.ui.components.PastelIconContainer
@@ -99,10 +94,11 @@ import com.example.ui.theme.MintSelectionDark
 import com.example.ui.theme.MintSelectionLight
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusGreen
+import com.example.ui.theme.StatusRed
 import com.example.ui.viewmodel.MainViewModel
 import com.example.util.FormatUtils
 import com.example.util.ImageStorageHelper
-import java.io.File
+import com.example.util.PricingUtils
 
 @Composable
 fun MenuScreen(
@@ -131,7 +127,7 @@ fun MenuScreen(
     var editingStall by remember { mutableStateOf<StallEntity?>(null) }
     var stallToDelete by remember { mutableStateOf<StallEntity?>(null) }
 
-    // Dialog states for Info (tanda i)
+    // Dialog states for Info
     var showMenuInfoDialog by remember { mutableStateOf(false) }
     var showStallInfoDialog by remember { mutableStateOf(false) }
     var showTrialLimitAlert by remember { mutableStateOf<String?>(null) }
@@ -180,7 +176,7 @@ fun MenuScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // === FLUSH TWO-BUTTON SWITCH BAR: [DAFTAR MENU] | [DAFTAR LAPAK] ===
+            // === TWO-BUTTON SWITCH BAR: [DAFTAR MENU] | [DAFTAR LAPAK] ===
             Surface(
                 color = MaterialTheme.colorScheme.background,
                 shadowElevation = 0.dp,
@@ -189,19 +185,19 @@ fun MenuScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    val tabShape = RoundedCornerShape(13.dp)
+
                     // Tab 1: Daftar Menu
                     val isMenuSelected = selectedFeatureTab == 0
                     Box(modifier = Modifier.weight(1f)) {
-                        Surface(
-                            onClick = { selectedFeatureTab = 0 },
-                            shape = RoundedCornerShape(13.dp),
-                            color = Color.Transparent,
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(42.dp)
+                                .height(44.dp)
                                 .neumorphicSurface(
                                     cornerRadius = 13.dp,
                                     containerColor = if (isMenuSelected) mintSelectedBg else MaterialTheme.colorScheme.surface,
@@ -209,12 +205,14 @@ fun MenuScreen(
                                     accentBorderColor = if (isMenuSelected) MaterialTheme.colorScheme.primary else null,
                                     elevationScale = 0.7f
                                 )
+                                .clip(tabShape)
+                                .clickable { selectedFeatureTab = 0 }
+                                .padding(horizontal = 10.dp)
                                 .testTag("btn_tab_daftar_menu")
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(horizontal = 10.dp)
+                                horizontalArrangement = Arrangement.Center
                             ) {
                                 Icon(
                                     imageVector = if (isMenuSelected) ModernIcons.BookOpenDuotone else ModernIcons.BookOpenOutline,
@@ -244,13 +242,11 @@ fun MenuScreen(
                     // Tab 2: Daftar Lapak
                     val isStallSelected = selectedFeatureTab == 1
                     Box(modifier = Modifier.weight(1f)) {
-                        Surface(
-                            onClick = { selectedFeatureTab = 1 },
-                            shape = RoundedCornerShape(13.dp),
-                            color = Color.Transparent,
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(42.dp)
+                                .height(44.dp)
                                 .neumorphicSurface(
                                     cornerRadius = 13.dp,
                                     containerColor = if (isStallSelected) mintSelectedBg else MaterialTheme.colorScheme.surface,
@@ -258,12 +254,14 @@ fun MenuScreen(
                                     accentBorderColor = if (isStallSelected) MaterialTheme.colorScheme.primary else null,
                                     elevationScale = 0.7f
                                 )
+                                .clip(tabShape)
+                                .clickable { selectedFeatureTab = 1 }
+                                .padding(horizontal = 10.dp)
                                 .testTag("btn_tab_daftar_lapak")
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(horizontal = 10.dp)
+                                horizontalArrangement = Arrangement.Center
                             ) {
                                 Icon(
                                     imageVector = ModernIcons.Store,
@@ -295,14 +293,13 @@ fun MenuScreen(
             // === TAB CONTENT ===
             if (selectedFeatureTab == 0) {
                 // ==========================================
-                // SUB-FEATURE 1: COMPACT DAFTAR MENU MAKANAN
+                // SUB-FEATURE 1: MASTER DAFTAR MENU MAKANAN
                 // ==========================================
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 76.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Header Title with Clickable Info Button (tanda i)
                     item {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -327,7 +324,7 @@ fun MenuScreen(
                             IconButton(
                                 onClick = { showMenuInfoDialog = true },
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .size(36.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
                                     .testTag("btn_info_menu")
@@ -356,7 +353,9 @@ fun MenuScreen(
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
-                                    modifier = Modifier.fillMaxWidth().padding(28.dp)
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(28.dp)
                                 ) {
                                     PastelIconContainer(
                                         icon = ModernIcons.BookOpenOutline,
@@ -377,13 +376,12 @@ fun MenuScreen(
                                         text = strings.belumAdaMenuMakananDesc,
                                         fontSize = 12.5.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                        textAlign = TextAlign.Center
                                     )
                                 }
                             }
                         }
                     } else {
-                        // Compact Soft Neumorphism Menu Cards
                         items(menuItems, key = { "menu_${it.id}" }) { item ->
                             val menuStallPrices = allPrices.filter { it.menuId == item.id }
 
@@ -396,8 +394,8 @@ fun MenuScreen(
                                     .neumorphicSurface(cornerRadius = 16.dp, elevationScale = 0.8f)
                                     .testTag("menu_item_${item.id}")
                             ) {
-                                Column(modifier = Modifier.padding(10.dp)) {
-                                    // Row 1: Compact Thumbnail, Name & Actions
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    // Row 1: Thumbnail, Name/Status & Spaced Actions (Zero Overlap)
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.fillMaxWidth()
@@ -409,15 +407,19 @@ fun MenuScreen(
                                                 contentDescription = item.name,
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier
-                                                    .size(40.dp)
+                                                    .size(42.dp)
                                                     .clip(RoundedCornerShape(11.dp))
-                                                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), RoundedCornerShape(11.dp))
+                                                    .border(
+                                                        1.dp,
+                                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                                                        RoundedCornerShape(11.dp)
+                                                    )
                                             )
                                         } else {
                                             PastelIconContainer(
                                                 icon = LucideUtensilsCrossedIcon,
                                                 accentColor = if (item.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                                size = 40.dp,
+                                                size = 42.dp,
                                                 iconSize = 19.dp,
                                                 cornerRadius = 11.dp
                                             )
@@ -429,22 +431,25 @@ fun MenuScreen(
                                             Text(
                                                 text = item.name,
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = 14.5.sp,
+                                                fontSize = 15.sp,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 color = if (item.isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
                                             )
                                             Text(
-                                                text = if (item.isActive) strings.menuAktif else strings.nonaktif,
-                                                fontSize = 10.5.sp,
+                                                text = "${if (item.isActive) strings.menuAktif else strings.nonaktif} • ${item.unit}",
+                                                fontSize = 11.sp,
                                                 fontWeight = FontWeight.Medium,
-                                                color = if (item.isActive) StatusGreen else MaterialTheme.colorScheme.outline
+                                                color = if (item.isActive) StatusGreen else MaterialTheme.colorScheme.outline,
+                                                maxLines = 1
                                             )
                                         }
 
+                                        Spacer(modifier = Modifier.width(8.dp))
+
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             Switch(
                                                 checked = item.isActive,
@@ -453,11 +458,11 @@ fun MenuScreen(
                                                     checkedThumbColor = MaterialTheme.colorScheme.primary,
                                                     checkedTrackColor = MaterialTheme.colorScheme.primaryContainer
                                                 ),
-                                                modifier = Modifier.scale(0.82f)
+                                                modifier = Modifier.scale(0.80f)
                                             )
 
                                             SoftEditButton(
-                                                size = 32.dp,
+                                                size = 36.dp,
                                                 onClick = {
                                                     editingMenuItem = item
                                                     showAddEditMenuDialog = true
@@ -466,49 +471,41 @@ fun MenuScreen(
                                             )
 
                                             SoftDeleteButton(
-                                                size = 32.dp,
+                                                size = 36.dp,
                                                 onClick = { menuItemToDelete = item },
                                                 contentDescription = strings.hapusMenu
                                             )
                                         }
                                     }
 
-                                    Spacer(modifier = Modifier.height(7.dp))
+                                    Spacer(modifier = Modifier.height(10.dp))
 
-                                    // Row 2: Dense 3-Pill Stats
+                                    // Row 2: 2 Clear Base Price Cards (HPP Modal & Harga Jual Konsumen)
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .weight(0.9f)
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                                        ) {
-                                            Column {
-                                                Text(text = strings.satuan, fontSize = 9.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                                Text(text = item.unit, fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
-                                            }
-                                        }
-
-                                        Box(
-                                            modifier = Modifier
-                                                .weight(1.3f)
-                                                .clip(RoundedCornerShape(8.dp))
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(10.dp))
                                                 .background(
                                                     if (item.hpp > 0) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                                                     else StatusAmber.copy(alpha = 0.12f)
                                                 )
-                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                                .padding(horizontal = 10.dp, vertical = 7.dp)
                                         ) {
                                             Column {
-                                                Text(text = strings.hppModal, fontSize = 9.5.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(
+                                                    text = if (isEnglish) "Production Cost (HPP)" else "HPP / Modal",
+                                                    fontSize = 10.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1
+                                                )
                                                 Text(
                                                     text = if (item.hpp > 0) FormatUtils.formatRupiah(item.hpp) else strings.belumDiisi,
                                                     fontWeight = FontWeight.Bold,
-                                                    fontSize = 12.sp,
+                                                    fontSize = 13.sp,
                                                     color = if (item.hpp > 0) MaterialTheme.colorScheme.onSurface else StatusAmber,
                                                     maxLines = 1
                                                 )
@@ -517,25 +514,26 @@ fun MenuScreen(
 
                                         Box(
                                             modifier = Modifier
-                                                .weight(1.4f)
-                                                .clip(RoundedCornerShape(8.dp))
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(10.dp))
                                                 .background(
-                                                    if (item.price > 0) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                                                    if (item.price > 0) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                                                     else StatusAmber.copy(alpha = 0.12f)
                                                 )
-                                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                                .padding(horizontal = 10.dp, vertical = 7.dp)
                                         ) {
                                             Column {
                                                 Text(
-                                                    text = strings.hargaStandar,
-                                                    fontSize = 9.5.sp,
+                                                    text = if (isEnglish) "Consumer Price" else "Harga Jual Konsumen",
+                                                    fontSize = 10.sp,
                                                     color = if (item.price > 0) MaterialTheme.colorScheme.primary else StatusAmber,
-                                                    fontWeight = FontWeight.SemiBold
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1
                                                 )
                                                 Text(
                                                     text = if (item.price > 0) FormatUtils.formatRupiah(item.price) else strings.belumDiisi,
                                                     fontWeight = FontWeight.Bold,
-                                                    fontSize = 12.sp,
+                                                    fontSize = 13.sp,
                                                     color = if (item.price > 0) MaterialTheme.colorScheme.primary else StatusAmber,
                                                     maxLines = 1
                                                 )
@@ -543,45 +541,50 @@ fun MenuScreen(
                                         }
                                     }
 
-                                    // Row 3: Compact Prices per Stall Strip
-                                    Spacer(modifier = Modifier.height(6.dp))
+                                    // Row 3: Auto-Computed Deposit Price (Hak Anda) per Partner Stall
+                                    Spacer(modifier = Modifier.height(8.dp))
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(9.dp))
+                                            .clip(RoundedCornerShape(10.dp))
                                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                                            .padding(horizontal = 10.dp, vertical = 7.dp)
                                     ) {
                                         if (menuStallPrices.isEmpty()) {
                                             Text(
                                                 text = if (item.price > 0) {
-                                                    strings.hargaStandarBerlakuTemplate.format(FormatUtils.formatRupiah(item.price))
+                                                    if (isEnglish) {
+                                                        "Auto deposit price follows each stall's commission"
+                                                    } else {
+                                                        "Harga Setor (Hak Anda) otomatis mengikuti komisi tiap lapak"
+                                                    }
                                                 } else {
                                                     strings.belumAdaProdukDiLapak
                                                 },
-                                                fontSize = 10.5.sp,
+                                                fontSize = 11.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         } else {
-                                            val priceBadges = menuStallPrices.mapNotNull { sp ->
-                                                val sName = stalls.find { it.id == sp.stallId }?.name ?: return@mapNotNull null
-                                                if (sp.price > 0) {
-                                                    "$sName: ${FormatUtils.formatRupiah(sp.price)}"
+                                            val stallSummaryLines = menuStallPrices.mapNotNull { sp ->
+                                                val stall = stalls.find { it.id == sp.stallId } ?: return@mapNotNull null
+                                                val resolved = PricingUtils.resolve(item, stall, sp)
+                                                if (resolved.depositPrice > 0) {
+                                                    "${stall.name}: Hak ${FormatUtils.formatRupiah(resolved.depositPrice)} (Komisi ${FormatUtils.formatRupiah(resolved.commissionPerItem)})"
                                                 } else {
-                                                    strings.hargaDiLapakKosongHint.format(sName)
+                                                    "${stall.name}: ${strings.belumDiisi}"
                                                 }
-                                            }.joinToString(" • ")
+                                            }
                                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                 Text(
-                                                    text = strings.hargaKhususDiLapakLabel,
+                                                    text = if (isEnglish) "Auto Deposit Price per Stall:" else "Harga Setor (Hak Anda) di Lapak:",
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.primary
                                                 )
                                                 Text(
-                                                    text = priceBadges,
+                                                    text = stallSummaryLines.joinToString(" • "),
                                                     fontSize = 11.sp,
                                                     lineHeight = 15.sp,
                                                     fontWeight = FontWeight.Medium,
@@ -598,15 +601,14 @@ fun MenuScreen(
                     }
                 }
             } else {
-                // ==========================================
-                // SUB-FEATURE 2: COMPACT DAFTAR LAPAK & HARGA
-                // ==========================================
+                // ======================================================
+                // SUB-FEATURE 2: DAFTAR LAPAK & POTONGAN KOMISI OTOMATIS
+                // ======================================================
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 76.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Header Title with Clickable Info Button (tanda i)
                     item {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -617,7 +619,7 @@ fun MenuScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = strings.daftarLapakDanHarga,
+                                    text = if (isEnglish) "Partner Stalls & Commissions" else "Daftar Lapak & Komisi",
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onBackground
@@ -631,7 +633,7 @@ fun MenuScreen(
                             IconButton(
                                 onClick = { showStallInfoDialog = true },
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .size(36.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
                                     .testTag("btn_info_stall")
@@ -660,7 +662,9 @@ fun MenuScreen(
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
-                                    modifier = Modifier.fillMaxWidth().padding(28.dp)
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(28.dp)
                                 ) {
                                     PastelIconContainer(
                                         icon = ModernIcons.Store,
@@ -681,7 +685,7 @@ fun MenuScreen(
                                         text = strings.belumAdaLapakTerdaftarDesc,
                                         fontSize = 12.5.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                        textAlign = TextAlign.Center
                                     )
                                 }
                             }
@@ -693,6 +697,7 @@ fun MenuScreen(
                                 activeMenus = activeMenus,
                                 allPrices = allPrices,
                                 strings = strings,
+                                isEnglish = isEnglish,
                                 onEditStall = {
                                     editingStall = stall
                                     showAddEditStallDialog = true
@@ -703,8 +708,20 @@ fun MenuScreen(
                                 onToggleActive = {
                                     viewModel.toggleStallActive(stall)
                                 },
-                                onSavePrice = { menuId, newPrice ->
-                                    viewModel.setStallPrice(stall.id, menuId, newPrice)
+                                onSaveStallCommission = { newCommission ->
+                                    viewModel.updateStallCommission(stall, newCommission)
+                                },
+                                onSaveCustomCommission = { menuId, customCommission, resolvedDepositPrice ->
+                                    viewModel.setStallProductCommission(
+                                        stallId = stall.id,
+                                        menuId = menuId,
+                                        customCommission = customCommission,
+                                        resolvedDepositPrice = resolvedDepositPrice
+                                    )
+                                },
+                                onAddProduct = { menu ->
+                                    val resolved = PricingUtils.resolve(menu, stall, null)
+                                    viewModel.setStallPrice(stall.id, menu.id, resolved.depositPrice)
                                 },
                                 onRemoveProduct = { menuId ->
                                     viewModel.removeStallProduct(stall.id, menuId)
@@ -717,31 +734,34 @@ fun MenuScreen(
         }
     }
 
-    // Dialog: Add / Edit Menu Makanan
+    // Dialog: Add / Edit Menu Makanan (Simplified: HPP Modal + Harga Jual Konsumen)
     if (showAddEditMenuDialog) {
         AddEditMenuFullDialog(
             item = editingMenuItem,
             stalls = stalls,
             allPrices = allPrices,
             strings = strings,
+            isEnglish = isEnglish,
             onDismiss = { showAddEditMenuDialog = false },
-            onUpdateStallNameAndPhoto = { stallId, newName, newPhotoUri ->
-                viewModel.updateStallNameAndPhoto(stallId, newName, newPhotoUri)
-            },
-            onAddNewStall = { name, address, notes, photoUri, onCreated ->
-                viewModel.addStall(name, address, notes, photoUri, onCreated = onCreated)
-            },
-            onSave = { name, hpp, unit, defaultPrice, photoUri, stallPrices, removedStallIds ->
+            onSave = { name, hpp, unit, consumerPrice, photoUri, selectedStallIds, removedStallIds ->
+                val stallPriceMap = selectedStallIds.associateWith { stallId ->
+                    val stall = stalls.find { it.id == stallId }
+                    val existing = editingMenuItem?.let { existingMenu ->
+                        allPrices.find { it.stallId == stallId && it.menuId == existingMenu.id }
+                    }
+                    val effectiveComm = existing?.customCommission ?: (stall?.commissionPerItem ?: 0.0)
+                    (consumerPrice - effectiveComm).coerceAtLeast(0.0)
+                }
                 if (editingMenuItem != null) {
                     viewModel.updateMenuItemFull(
                         item = editingMenuItem!!.copy(
                             name = name,
                             hpp = hpp,
-                            price = defaultPrice,
+                            price = consumerPrice,
                             unit = unit,
                             photoUri = photoUri
                         ),
-                        stallPrices = stallPrices,
+                        stallPrices = stallPriceMap,
                         removedStallIds = removedStallIds
                     )
                 } else {
@@ -749,9 +769,9 @@ fun MenuScreen(
                         name = name,
                         hpp = hpp,
                         unit = unit,
-                        defaultPrice = defaultPrice,
+                        defaultPrice = consumerPrice,
                         photoUri = photoUri,
-                        stallPrices = stallPrices,
+                        stallPrices = stallPriceMap,
                         removedStallIds = removedStallIds
                     )
                 }
@@ -760,7 +780,7 @@ fun MenuScreen(
         )
     }
 
-    // Dialog: Trial Limit Reached (Max 2 lapak / 2 produk)
+    // Dialog: Trial Limit Reached
     showTrialLimitAlert?.let { alertType ->
         val isStall = alertType == "stall"
         val limitName = if (isStall) {
@@ -843,22 +863,36 @@ fun MenuScreen(
         )
     }
 
-    // Dialog: Add / Edit Lapak
+    // Dialog: Add / Edit Lapak (With Potongan Komisi Lapak)
     if (showAddEditStallDialog) {
         AddEditStallFullDialog(
             stall = editingStall,
             activeMenus = activeMenus,
             allPrices = allPrices,
             strings = strings,
+            isEnglish = isEnglish,
             onDismiss = { showAddEditStallDialog = false },
-            onSave = { name, address, notes, photoUri, selectedPrices, removedMenuIds ->
+            onSave = { name, address, notes, photoUri, commissionPerItem, selectedMenuIds, removedMenuIds ->
+                val selectedPrices = selectedMenuIds.associateWith { menuId ->
+                    val menu = activeMenus.find { it.id == menuId }
+                    val existing = editingStall?.let { st ->
+                        allPrices.find { it.stallId == st.id && it.menuId == menuId }
+                    }
+                    val effectiveComm = existing?.customCommission ?: commissionPerItem
+                    if (menu != null && menu.price > 0.0) {
+                        (menu.price - effectiveComm).coerceAtLeast(0.0)
+                    } else {
+                        existing?.price ?: 0.0
+                    }
+                }
                 if (editingStall != null) {
                     viewModel.updateStallWithProducts(
                         stall = editingStall!!.copy(
                             name = name,
                             address = address,
                             notes = notes,
-                            photoUri = photoUri
+                            photoUri = photoUri,
+                            commissionPerItem = commissionPerItem
                         ),
                         selectedMenuPrices = selectedPrices,
                         removedMenuIds = removedMenuIds
@@ -869,6 +903,7 @@ fun MenuScreen(
                         address = address,
                         notes = notes,
                         photoUri = photoUri,
+                        commissionPerItem = commissionPerItem,
                         initialPrices = selectedPrices
                     )
                 }
@@ -923,9 +958,13 @@ fun MenuScreen(
             },
             text = {
                 Text(
-                    text = strings.informasiMenuDesc,
+                    text = if (isEnglish) {
+                        "Set only 2 base prices per product: Production Cost (HPP) and Consumer Price. Each stall's deposit price (your share) is calculated automatically after deducting that stall's commission."
+                    } else {
+                        "Cukup isi 2 harga dasar di tiap produk: HPP / Modal Produksi dan Harga Jual Konsumen. Harga Setor (Hak Anda) di tiap lapak otomatis dihitung dari Harga Jual dikurangi Potongan Komisi Lapak."
+                    },
                     fontSize = 13.sp,
-                    lineHeight = 18.sp
+                    lineHeight = 19.sp
                 )
             },
             confirmButton = {
@@ -936,7 +975,7 @@ fun MenuScreen(
         )
     }
 
-    // Dialog: Info Harga Lapak
+    // Dialog: Info Komisi Lapak
     if (showStallInfoDialog) {
         AlertDialog(
             onDismissRequest = { showStallInfoDialog = false },
@@ -950,16 +989,20 @@ fun MenuScreen(
             },
             title = {
                 Text(
-                    text = strings.informasiHargaLapak,
+                    text = if (isEnglish) "Stall Commission System" else "Sistem Komisi Lapak Otomatis",
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp
                 )
             },
             text = {
                 Text(
-                    text = strings.informasiHargaLapakDesc,
+                    text = if (isEnglish) {
+                        "Set a default commission (Rp/item) per stall. Deposit Price (Your Share) = Consumer Price - Stall Commission. You can also set a custom commission on any individual product at a stall."
+                    } else {
+                        "Atur Potongan Komisi Lapak (Rp / item) di setiap kartu lapak. Sistem otomatis menghitung:\n• Hak Anda = Harga Jual Konsumen - Komisi Lapak\n• Untung Bersih = (Hak Anda - HPP) × Terjual\n\nJika ada produk dengan komisi berbeda di lapak tertentu, ketuk 'Komisi Khusus' pada kartu produknya."
+                    },
                     fontSize = 13.sp,
-                    lineHeight = 18.sp
+                    lineHeight = 19.sp
                 )
             },
             confirmButton = {
@@ -972,19 +1015,22 @@ fun MenuScreen(
 }
 
 /**
- * Card component for displaying a Lapak with its full product price list.
- * Allows sellers to view and directly customize the selling price of each product for this stall.
+ * Stall card with automatic Potongan Komisi Lapak (Rp / item) and transparent
+ * product pricing breakdown (Jual | Komisi Lapak | Hak Anda).
  */
 @Composable
 fun StallWithMenuPricesCard(
     stall: StallEntity,
     activeMenus: List<MenuItemEntity>,
     allPrices: List<StallMenuPriceEntity>,
-    strings: com.example.model.AppStrings,
+    strings: AppStrings,
+    isEnglish: Boolean,
     onEditStall: () -> Unit,
     onDeleteStall: () -> Unit,
     onToggleActive: () -> Unit,
-    onSavePrice: (menuId: Long, newPrice: Double) -> Unit,
+    onSaveStallCommission: (Double) -> Unit,
+    onSaveCustomCommission: (menuId: Long, customCommission: Double?, resolvedDepositPrice: Double) -> Unit,
+    onAddProduct: (MenuItemEntity) -> Unit,
     onRemoveProduct: (menuId: Long) -> Unit
 ) {
     val stallPrices = remember(allPrices, stall.id) {
@@ -998,7 +1044,17 @@ fun StallWithMenuPricesCard(
         val assignedIds = stallPrices.map { it.menuId }.toSet()
         activeMenus.filter { it.id !in assignedIds }
     }
+
+    var commissionDigits by remember(stall.id, stall.commissionPerItem) {
+        mutableStateOf(if (stall.commissionPerItem > 0) stall.commissionPerItem.toLong().toString() else "")
+    }
+    var commissionDirty by remember(stall.id, stall.commissionPerItem) { mutableStateOf(false) }
     var addProductDropdownExpanded by remember { mutableStateOf(false) }
+
+    val previewCommission = commissionDigits.toDoubleOrNull() ?: 0.0
+    val previewStall = remember(stall, previewCommission) {
+        stall.copy(commissionPerItem = previewCommission)
+    }
 
     Card(
         shape = RoundedCornerShape(16.dp),
@@ -1009,8 +1065,8 @@ fun StallWithMenuPricesCard(
             .neumorphicSurface(cornerRadius = 16.dp, elevationScale = 0.85f)
             .testTag("stall_full_card_${stall.id}")
     ) {
-        Column(modifier = Modifier.padding(11.dp)) {
-            // Stall Header: Section 1 (Avatar, Name, Address, Status Badge)
+        Column(modifier = Modifier.padding(12.dp)) {
+            // Section 1: Avatar, Name, Address, Status Badge
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
@@ -1022,15 +1078,19 @@ fun StallWithMenuPricesCard(
                         contentDescription = stall.name,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(42.dp)
+                            .size(44.dp)
                             .clip(RoundedCornerShape(11.dp))
-                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f), RoundedCornerShape(11.dp))
+                            .border(
+                                1.dp,
+                                MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                                RoundedCornerShape(11.dp)
+                            )
                     )
                 } else {
                     PastelIconContainer(
                         icon = ModernIcons.Store,
                         accentColor = if (stall.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                        size = 42.dp,
+                        size = 44.dp,
                         iconSize = 20.dp,
                         cornerRadius = 11.dp
                     )
@@ -1042,14 +1102,14 @@ fun StallWithMenuPricesCard(
                     Text(
                         text = stall.name,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
+                        fontSize = 15.5.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color = if (stall.isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
                     )
                     if (stall.address.isNotBlank()) {
                         Text(
-                            text = "📍 ${stall.address}",
+                            text = stall.address,
                             fontSize = 11.5.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1058,13 +1118,13 @@ fun StallWithMenuPricesCard(
                     } else {
                         Text(
                             text = strings.produkUnitTemplate.format(assignedMenus.size),
-                            fontSize = 11.sp,
+                            fontSize = 11.5.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     if (stall.notes.isNotBlank()) {
                         Text(
-                            text = "📝 ${stall.notes}",
+                            text = stall.notes,
                             fontSize = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -1073,9 +1133,8 @@ fun StallWithMenuPricesCard(
                     }
                 }
 
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
-                // Status chip
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -1083,7 +1142,7 @@ fun StallWithMenuPricesCard(
                             if (stall.isActive) StatusGreen.copy(alpha = 0.12f)
                             else MaterialTheme.colorScheme.surfaceVariant
                         )
-                        .padding(horizontal = 7.dp, vertical = 3.dp)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = if (stall.isActive) strings.aktif else strings.nonaktif,
@@ -1094,26 +1153,26 @@ fun StallWithMenuPricesCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(7.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Stall Header: Section 2 (Compact Action Bar with Switch, Edit, Delete)
+            // Section 2: Clean Spaced Action Bar (Switch, Edit, Delete)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
-                    .padding(horizontal = 9.dp, vertical = 2.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = strings.statusLapakLabel,
-                        fontSize = 11.5.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     Switch(
                         checked = stall.isActive,
                         onCheckedChange = { onToggleActive() },
@@ -1121,61 +1180,127 @@ fun StallWithMenuPricesCard(
                             checkedThumbColor = MaterialTheme.colorScheme.primary,
                             checkedTrackColor = MaterialTheme.colorScheme.primaryContainer
                         ),
-                        modifier = Modifier.scale(0.82f)
+                        modifier = Modifier.scale(0.80f)
                     )
                 }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     SoftEditButton(
-                        size = 32.dp,
+                        size = 36.dp,
                         onClick = onEditStall,
                         contentDescription = strings.editLapak,
-                        label = strings.editLapak
+                        label = if (isEnglish) "Edit" else "Edit"
                     )
 
                     SoftDeleteButton(
-                        size = 32.dp,
+                        size = 36.dp,
                         onClick = onDeleteStall,
                         contentDescription = strings.hapusLapak
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Sub-Section: Produk yang Disetor & Harga Produk di Lapak Ini
-            val formattedStallLabel = if (strings.hargaProdukDiLapakTemplate.startsWith("Harga") &&
-                !stall.name.startsWith("Lapak", ignoreCase = true)
-            ) {
-                "Lapak ${stall.name}"
-            } else {
-                stall.name
-            }
-
+            // Section 3: Potongan Komisi Lapak (Rp / item)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f))
-                    .padding(9.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f))
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                        RoundedCornerShape(12.dp)
+                    )
+                    .padding(10.dp)
             ) {
                 Text(
-                    text = strings.hargaProdukDiLapakTemplate.format(formattedStallLabel),
-                    fontSize = 13.sp,
+                    text = if (isEnglish) "Stall Commission (Rp / item)" else "Potongan Komisi Lapak (Rp / item)",
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = strings.hargaOtomatisSaatSetoran,
+                    text = if (isEnglish) {
+                        "Your Share = Consumer Price - Stall Commission"
+                    } else {
+                        "Hak Anda = Harga Jual Konsumen - Komisi Lapak"
+                    },
                     fontSize = 10.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    CompactRupiahInput(
+                        digits = commissionDigits,
+                        onDigitsChange = {
+                            commissionDigits = it
+                            commissionDirty = true
+                        },
+                        placeholder = "0",
+                        height = 46.dp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("input_stall_commission_${stall.id}")
+                    )
 
+                    Button(
+                        onClick = {
+                            val parsed = commissionDigits.toDoubleOrNull() ?: 0.0
+                            onSaveStallCommission(parsed.coerceAtLeast(0.0))
+                            commissionDirty = false
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (commissionDirty) MaterialTheme.colorScheme.primary else StatusGreen,
+                            contentColor = Color.White
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(46.dp)
+                            .testTag("btn_save_stall_commission_${stall.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = strings.simpan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = if (commissionDirty) strings.simpan else "OK",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Section 4: Products Supplied to This Stall (Transparent Breakdown)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.34f))
+                    .padding(10.dp)
+            ) {
+                Text(
+                    text = if (isEnglish) "Products at ${stall.name}" else "Rincian Produk di ${stall.name}",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
                 Spacer(modifier = Modifier.height(6.dp))
 
                 if (activeMenus.isEmpty()) {
@@ -1192,41 +1317,41 @@ fun StallWithMenuPricesCard(
                     )
                 } else {
                     assignedMenus.forEach { menu ->
-                        val savedPriceEntity = stallPrices.find { it.menuId == menu.id }
-                        val currentPrice = savedPriceEntity?.price ?: menu.price
-
-                        ProductPriceRowInStall(
-                            menu = menu,
-                            savedPrice = currentPrice,
-                            strings = strings,
-                            onSave = { newPrice ->
-                                onSavePrice(menu.id, newPrice)
-                            },
-                            onRemove = {
-                                onRemoveProduct(menu.id)
-                            }
-                        )
+                        key(stall.id, menu.id) {
+                            val savedPriceEntity = stallPrices.find { it.menuId == menu.id }
+                            ProductCommissionRowInStall(
+                                menu = menu,
+                                stall = previewStall,
+                                stallPrice = savedPriceEntity,
+                                strings = strings,
+                                isEnglish = isEnglish,
+                                onSaveCustomCommission = { customComm, resolvedDeposit ->
+                                    onSaveCustomCommission(menu.id, customComm, resolvedDeposit)
+                                },
+                                onRemove = { onRemoveProduct(menu.id) }
+                            )
+                        }
                     }
                 }
 
                 if (unassignedMenus.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Box {
                         OutlinedButton(
                             onClick = { addProductDropdownExpanded = true },
-                            shape = RoundedCornerShape(9.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            modifier = Modifier.height(34.dp)
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.height(38.dp)
                         ) {
                             Icon(
                                 imageVector = ModernIcons.Plus,
                                 contentDescription = null,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(15.dp)
                             )
-                            Spacer(modifier = Modifier.width(5.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = strings.tambahProdukKeLapak,
-                                fontSize = 11.5.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
@@ -1235,10 +1360,16 @@ fun StallWithMenuPricesCard(
                             onDismissRequest = { addProductDropdownExpanded = false }
                         ) {
                             unassignedMenus.forEach { m ->
+                                val preview = PricingUtils.resolve(m, previewStall, null)
                                 DropdownMenuItem(
-                                    text = { Text(m.name, fontSize = 13.sp) },
+                                    text = {
+                                        Text(
+                                            text = "${m.name} (Hak: ${FormatUtils.formatRupiah(preview.depositPrice)})",
+                                            fontSize = 13.sp
+                                        )
+                                    },
                                     onClick = {
-                                        onSavePrice(m.id, m.price.coerceAtLeast(0.0))
+                                        onAddProduct(m)
                                         addProductDropdownExpanded = false
                                     }
                                 )
@@ -1252,24 +1383,32 @@ fun StallWithMenuPricesCard(
 }
 
 /**
- * Compact Soft Neumorphic product price row inside a Stall card.
+ * Transparent product breakdown row inside a Stall card:
+ *   Jual: Rp 10.000 | Komisi Lapak: Rp 2.000 | Hak Anda: Rp 8.000
+ * With optional per-product custom commission override and zero overlapping buttons.
  */
 @Composable
-fun ProductPriceRowInStall(
+fun ProductCommissionRowInStall(
     menu: MenuItemEntity,
-    savedPrice: Double,
-    strings: com.example.model.AppStrings,
-    onSave: (Double) -> Unit,
+    stall: StallEntity,
+    stallPrice: StallMenuPriceEntity?,
+    strings: AppStrings,
+    isEnglish: Boolean,
+    onSaveCustomCommission: (customCommission: Double?, resolvedDepositPrice: Double) -> Unit,
     onRemove: () -> Unit
 ) {
-    var priceDigits by remember(savedPrice) {
-        mutableStateOf(if (savedPrice > 0) savedPrice.toLong().toString() else "")
+    val pricing = remember(menu, stall.commissionPerItem, stallPrice) {
+        PricingUtils.resolve(menu, stall, stallPrice)
     }
-    var isDirty by remember(savedPrice) { mutableStateOf(false) }
 
-    val currentAmount = priceDigits.toDoubleOrNull() ?: 0.0
-    val hasValidPrices = menu.hpp > 0 && currentAmount > 0
-    val margin = (currentAmount - menu.hpp).coerceAtLeast(0.0)
+    var showCustomEditor by remember(menu.id, stall.id) { mutableStateOf(false) }
+    var customCommDigits by remember(menu.id, stall.id, stallPrice?.customCommission, stall.commissionPerItem) {
+        val initVal = stallPrice?.customCommission ?: stall.commissionPerItem
+        mutableStateOf(if (initVal > 0) initVal.toLong().toString() else "")
+    }
+
+    val hasValidPricing = pricing.consumerPrice > 0.0 && menu.hpp > 0.0
+    val netProfitPerItem = pricing.netProfitPerItem
 
     Card(
         shape = RoundedCornerShape(12.dp),
@@ -1277,18 +1416,17 @@ fun ProductPriceRowInStall(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 3.dp)
-            .neumorphicSurface(cornerRadius = 12.dp, elevationScale = 0.6f)
+            .padding(vertical = 4.dp)
+            .neumorphicSurface(cornerRadius = 12.dp, elevationScale = 0.55f)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(9.dp)
+                .padding(10.dp)
         ) {
-            // Baris 1: Nama Menu (Kiri), Badge Laba & Tombol Hapus dari Lapak (Kanan)
+            // Row 1: Product Name + Profit Badge + Delete Button (Proper 8.dp spacing, ZERO overlap)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
@@ -1301,130 +1439,179 @@ fun ProductPriceRowInStall(
                     modifier = Modifier.weight(1f)
                 )
 
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(7.dp))
                         .background(
                             when {
-                                !hasValidPrices -> StatusAmber.copy(alpha = 0.14f)
-                                margin > 0 -> StatusGreen.copy(alpha = 0.12f)
+                                !hasValidPricing -> StatusAmber.copy(alpha = 0.14f)
+                                netProfitPerItem > 0 -> StatusGreen.copy(alpha = 0.12f)
+                                netProfitPerItem < 0 -> StatusRed.copy(alpha = 0.12f)
                                 else -> MaterialTheme.colorScheme.surfaceVariant
                             }
                         )
-                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
-                        text = if (!hasValidPrices) {
-                            strings.isiHppDanHarga
-                        } else {
-                            "${strings.labaPrefix} +${FormatUtils.formatRupiah(margin)}"
+                        text = when {
+                            !hasValidPricing -> strings.isiHppDanHarga
+                            netProfitPerItem >= 0 -> "${strings.labaPrefix} +${FormatUtils.formatRupiah(netProfitPerItem)}"
+                            else -> "${strings.labaPrefix} ${FormatUtils.formatRupiah(netProfitPerItem)}"
                         },
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
                         color = when {
-                            !hasValidPrices -> StatusAmber
-                            margin > 0 -> StatusGreen
+                            !hasValidPricing -> StatusAmber
+                            netProfitPerItem > 0 -> StatusGreen
+                            netProfitPerItem < 0 -> StatusRed
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         }
                     )
                 }
 
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
                 SoftDeleteButton(
-                    size = 26.dp,
+                    size = 34.dp,
                     onClick = onRemove,
                     contentDescription = strings.hapusDariLapak
                 )
             }
 
-            // Baris 2: Informasi Modal (HPP) dan Satuan
-            Text(
-                text = if (menu.hpp > 0) {
-                    "${strings.modalHppPrefix} ${FormatUtils.formatRupiah(menu.hpp)} / ${menu.unit}"
-                } else {
-                    "${strings.modalHppPrefix} ${strings.belumDiisi} (${menu.unit})"
-                },
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Spacer(modifier = Modifier.height(7.dp))
 
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Baris 3: Label, Kolom Input Harga, dan Tombol Simpan
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
+            // Row 2: Transparent Auto-Computed Breakdown Strip
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.30f))
+                    .padding(horizontal = 9.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
-                    text = strings.hargaPrefix,
+                    text = if (isEnglish) {
+                        "Sell: ${FormatUtils.formatRupiah(pricing.consumerPrice)} | Comm: ${FormatUtils.formatRupiah(pricing.commissionPerItem)} | Yours: ${FormatUtils.formatRupiah(pricing.depositPrice)}"
+                    } else {
+                        "Jual: ${FormatUtils.formatRupiah(pricing.consumerPrice)} | Komisi Lapak: ${FormatUtils.formatRupiah(pricing.commissionPerItem)} | Hak Anda: ${FormatUtils.formatRupiah(pricing.depositPrice)}"
+                    },
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    lineHeight = 16.sp
                 )
-
-                Spacer(modifier = Modifier.width(6.dp))
-
-                OutlinedTextField(
-                    value = if (priceDigits.isEmpty()) "" else FormatUtils.formatNumber(currentAmount),
-                    onValueChange = { input ->
-                        val digits = input.filter { it.isDigit() }.take(9)
-                        priceDigits = digits
-                        isDirty = true
+                Text(
+                    text = if (menu.hpp > 0) {
+                        "HPP: ${FormatUtils.formatRupiah(menu.hpp)} / ${menu.unit} • ${if (isEnglish) "Net" else "Untung Bersih"}: ${FormatUtils.formatRupiah(netProfitPerItem)}/${menu.unit}"
+                    } else {
+                        "HPP: ${strings.belumDiisi} (${menu.unit})"
                     },
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
-                    ),
-                    prefix = {
-                        Text(
-                            text = "Rp ",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                    fontSize = 10.5.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(modifier = Modifier.height(7.dp))
+
+            // Row 3: Optional Per-Product Custom Commission Toggle & Editor
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                            if (pricing.isCustomCommission) StatusAmber.copy(alpha = 0.14f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                         )
-                    },
-                    placeholder = { Text("0", fontSize = 11.5.sp) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    shape = RoundedCornerShape(9.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp)
-                        .testTag("input_stall_price_${menu.id}")
-                )
-
-                Spacer(modifier = Modifier.width(6.dp))
-
-                Button(
-                    onClick = {
-                        val p = priceDigits.toDoubleOrNull() ?: 0.0
-                        onSave(p.coerceAtLeast(0.0))
-                        isDirty = false
-                    },
-                    shape = RoundedCornerShape(9.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isDirty || currentAmount <= 0) MaterialTheme.colorScheme.primary else StatusGreen,
-                        contentColor = Color.White
-                    ),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                    modifier = Modifier
-                        .height(42.dp)
-                        .testTag("btn_save_price_${menu.id}")
+                        .clickable { showCustomEditor = !showCustomEditor }
+                        .padding(horizontal = 9.dp, vertical = 5.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = strings.simpan,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(3.dp))
                     Text(
-                        text = if (isDirty || currentAmount <= 0) strings.simpan else "OK",
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold
+                        text = if (pricing.isCustomCommission) {
+                            if (isEnglish) "Custom Commission: ${FormatUtils.formatRupiah(pricing.commissionPerItem)} (Edit)"
+                            else "Komisi Khusus: ${FormatUtils.formatRupiah(pricing.commissionPerItem)} • Ubah"
+                        } else {
+                            if (isEnglish) "Set Custom Commission" else "Atur Komisi Khusus Produk Ini"
+                        },
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (pricing.isCustomCommission) StatusAmber else MaterialTheme.colorScheme.primary
                     )
+                }
+
+                if (pricing.isCustomCommission && !showCustomEditor) {
+                    Text(
+                        text = if (isEnglish) "Reset" else "Ikut Lapak",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable {
+                                val fallbackDeposit = (menu.price - stall.commissionPerItem).coerceAtLeast(0.0)
+                                onSaveCustomCommission(null, fallbackDeposit)
+                            }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            if (showCustomEditor) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    CompactRupiahInput(
+                        digits = customCommDigits,
+                        onDigitsChange = { customCommDigits = it },
+                        placeholder = "0",
+                        height = 46.dp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("input_custom_comm_${stall.id}_${menu.id}")
+                    )
+
+                    Button(
+                        onClick = {
+                            val customComm = (customCommDigits.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+                            val newDeposit = (pricing.consumerPrice - customComm).coerceAtLeast(0.0)
+                            onSaveCustomCommission(customComm, newDeposit)
+                            showCustomEditor = false
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(46.dp)
+                            .testTag("btn_save_custom_comm_${stall.id}_${menu.id}")
+                    ) {
+                        Text(strings.simpan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (pricing.isCustomCommission) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    TextButton(
+                        onClick = {
+                            val defaultDeposit = (pricing.consumerPrice - stall.commissionPerItem).coerceAtLeast(0.0)
+                            onSaveCustomCommission(null, defaultDeposit)
+                            showCustomEditor = false
+                        },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                    ) {
+                        Text(
+                            text = if (isEnglish) "Use Stall Default (${FormatUtils.formatRupiah(stall.commissionPerItem)})"
+                            else "Kembalikan ke Komisi Lapak (${FormatUtils.formatRupiah(stall.commissionPerItem)})",
+                            fontSize = 11.5.sp
+                        )
+                    }
                 }
             }
         }
@@ -1432,21 +1619,24 @@ fun ProductPriceRowInStall(
 }
 
 /**
- * Dialog for Adding / Editing a Stall along with initial prices for all active menus.
+ * Dialog for Adding / Editing a Stall with Potongan Komisi Lapak (Rp / item)
+ * and clean checklist of active products showing live auto-computed Hak Anda.
  */
 @Composable
 fun AddEditStallFullDialog(
     stall: StallEntity?,
     activeMenus: List<MenuItemEntity>,
     allPrices: List<StallMenuPriceEntity>,
-    strings: com.example.model.AppStrings,
+    strings: AppStrings,
+    isEnglish: Boolean,
     onDismiss: () -> Unit,
     onSave: (
         name: String,
         address: String,
         notes: String,
         photoUri: String?,
-        selectedPrices: Map<Long, Double>,
+        commissionPerItem: Double,
+        selectedMenuIds: Set<Long>,
         removedMenuIds: Set<Long>
     ) -> Unit
 ) {
@@ -1455,9 +1645,13 @@ fun AddEditStallFullDialog(
     var address by remember { mutableStateOf(stall?.address ?: "") }
     var notes by remember { mutableStateOf(stall?.notes ?: "") }
     var stallPhotoUri by remember { mutableStateOf(stall?.photoUri) }
+    var commissionDigits by remember {
+        mutableStateOf(
+            if (stall != null && stall.commissionPerItem > 0) stall.commissionPerItem.toLong().toString() else ""
+        )
+    }
 
     val selectedMenuMap = remember { mutableStateMapOf<Long, Boolean>() }
-    val priceMap = remember { mutableStateMapOf<Long, String>() }
 
     LaunchedEffect(stall, activeMenus) {
         val existingStallPrices = if (stall != null) {
@@ -1470,10 +1664,6 @@ fun AddEditStallFullDialog(
             if (!selectedMenuMap.containsKey(m.id)) {
                 selectedMenuMap[m.id] = if (stall != null) existingPriceEntry != null else true
             }
-            if (!priceMap.containsKey(m.id)) {
-                val p = existingPriceEntry?.price ?: m.price
-                priceMap[m.id] = if (p > 0) p.toLong().toString() else ""
-            }
         }
     }
 
@@ -1485,6 +1675,8 @@ fun AddEditStallFullDialog(
             if (saved != null) stallPhotoUri = saved
         }
     }
+
+    val parsedCommission = (commissionDigits.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1589,8 +1781,38 @@ fun AddEditStallFullDialog(
                     label = { Text(strings.namaLapakLabel) },
                     placeholder = { Text(strings.contohLapakHint) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("dialog_stall_name_field")
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dialog_stall_name_field")
                 )
+
+                // Potongan Komisi Lapak (Rp / item)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = if (isEnglish) "Stall Commission (Rp / item)" else "Potongan Komisi Lapak (Rp / item)",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    CompactRupiahInput(
+                        digits = commissionDigits,
+                        onDigitsChange = { commissionDigits = it },
+                        placeholder = "Contoh: 2.000",
+                        height = 48.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dialog_stall_commission_field")
+                    )
+                    Text(
+                        text = if (isEnglish) {
+                            "Automatically deducted from each product's consumer price."
+                        } else {
+                            "Otomatis memotong Harga Jual Konsumen untuk menghitung Hak Anda."
+                        },
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
                 // Alamat Lapak
                 OutlinedTextField(
@@ -1599,7 +1821,9 @@ fun AddEditStallFullDialog(
                     label = { Text(strings.alamatLapak) },
                     placeholder = { Text(strings.lokasiJalanLapakHint) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("dialog_stall_address_field")
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dialog_stall_address_field")
                 )
 
                 // Catatan
@@ -1612,9 +1836,9 @@ fun AddEditStallFullDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Checklist produk yang disetor + harga di lapak ini
+                // Checklist produk yang disetor + Preview Hak Anda otomatis
                 if (activeMenus.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = strings.pilihProdukDisetor,
                         fontWeight = FontWeight.Bold,
@@ -1624,8 +1848,7 @@ fun AddEditStallFullDialog(
 
                     activeMenus.forEach { menu ->
                         val isChecked = selectedMenuMap[menu.id] ?: false
-                        val currentDigits = priceMap[menu.id] ?: ""
-                        val currentAmt = currentDigits.toDoubleOrNull() ?: 0.0
+                        val autoDeposit = (menu.price - parsedCommission).coerceAtLeast(0.0)
                         Card(
                             shape = RoundedCornerShape(10.dp),
                             colors = CardDefaults.cardColors(
@@ -1635,9 +1858,7 @@ fun AddEditStallFullDialog(
                                     MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
                                 }
                             ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 2.dp)
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1654,46 +1875,19 @@ fun AddEditStallFullDialog(
                                     Text(
                                         text = menu.name.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() },
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 12.5.sp,
+                                        fontSize = 13.sp,
                                         color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 2,
+                                        maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = if (menu.price > 0) {
-                                            "${strings.standarPrefix} ${FormatUtils.formatRupiah(menu.price)}"
+                                            "Jual ${FormatUtils.formatRupiah(menu.price)} • Hak Anda ${FormatUtils.formatRupiah(autoDeposit)}"
                                         } else {
-                                            "${strings.standarPrefix} ${strings.belumDiisi}"
+                                            "Harga jual belum diisi"
                                         },
-                                        fontSize = 10.5.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                if (isChecked) {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    OutlinedTextField(
-                                        value = if (currentDigits.isEmpty()) "" else FormatUtils.formatNumber(currentAmt),
-                                        onValueChange = { str ->
-                                            val digits = str.filter { it.isDigit() }.take(9)
-                                            priceMap[menu.id] = digits
-                                        },
-                                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.5.sp
-                                        ),
-                                        prefix = {
-                                            Text(
-                                                text = "Rp ",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        },
-                                        placeholder = { Text("0", fontSize = 11.sp) },
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        singleLine = true,
-                                        shape = RoundedCornerShape(8.dp),
-                                        modifier = Modifier.width(120.dp)
+                                        fontSize = 11.sp,
+                                        color = if (menu.price > 0) MaterialTheme.colorScheme.primary else StatusAmber
                                     )
                                 }
                             }
@@ -1706,17 +1900,24 @@ fun AddEditStallFullDialog(
             Button(
                 onClick = {
                     if (name.isNotBlank()) {
-                        val selectedPrices = mutableMapOf<Long, Double>()
+                        val selectedIds = mutableSetOf<Long>()
                         val removedIds = mutableSetOf<Long>()
                         activeMenus.forEach { m ->
                             if (selectedMenuMap[m.id] == true) {
-                                val parsed = priceMap[m.id]?.toDoubleOrNull() ?: 0.0
-                                selectedPrices[m.id] = parsed.coerceAtLeast(0.0)
+                                selectedIds.add(m.id)
                             } else {
                                 removedIds.add(m.id)
                             }
                         }
-                        onSave(name.trim(), address.trim(), notes.trim(), stallPhotoUri, selectedPrices, removedIds)
+                        onSave(
+                            name.trim(),
+                            address.trim(),
+                            notes.trim(),
+                            stallPhotoUri,
+                            parsedCommission,
+                            selectedIds,
+                            removedIds
+                        )
                     }
                 },
                 modifier = Modifier.testTag("dialog_stall_confirm_btn")
@@ -1733,24 +1934,27 @@ fun AddEditStallFullDialog(
 }
 
 /**
- * Full Add/Edit Menu Dialog with direct Lapak prices configuration.
+ * Simplified Master Menu Dialog:
+ * User only fills 2 base prices:
+ *   1. HPP / Modal Produksi
+ *   2. Harga Jual Konsumen
+ * And selects which partner stalls receive this product (with live auto-computed Hak Anda preview).
  */
 @Composable
 fun AddEditMenuFullDialog(
     item: MenuItemEntity?,
     stalls: List<StallEntity>,
     allPrices: List<StallMenuPriceEntity>,
-    strings: com.example.model.AppStrings,
+    strings: AppStrings,
+    isEnglish: Boolean,
     onDismiss: () -> Unit,
-    onUpdateStallNameAndPhoto: (stallId: Long, newName: String, newPhotoUri: String?) -> Unit,
-    onAddNewStall: (name: String, address: String, notes: String, photoUri: String?, onCreated: (Long) -> Unit) -> Unit,
     onSave: (
         name: String,
         hpp: Double,
         unit: String,
-        defaultPrice: Double,
+        consumerPrice: Double,
         photoUri: String?,
-        stallPrices: Map<Long, Double>,
+        selectedStallIds: Set<Long>,
         removedStallIds: Set<Long>
     ) -> Unit
 ) {
@@ -1762,7 +1966,7 @@ fun AddEditMenuFullDialog(
             if (item != null && item.hpp > 0) item.hpp.toLong().toString() else ""
         )
     }
-    var defaultPriceDigits by remember {
+    var consumerPriceDigits by remember {
         mutableStateOf(
             if (item != null && item.price > 0) item.price.toLong().toString() else ""
         )
@@ -1770,7 +1974,6 @@ fun AddEditMenuFullDialog(
     var menuPhotoUri by remember { mutableStateOf(item?.photoUri) }
 
     val selectedStallMap = remember { mutableStateMapOf<Long, Boolean>() }
-    val stallPriceMap = remember { mutableStateMapOf<Long, String>() }
 
     LaunchedEffect(item, stalls) {
         stalls.forEach { s ->
@@ -1781,10 +1984,6 @@ fun AddEditMenuFullDialog(
             }
             if (!selectedStallMap.containsKey(s.id)) {
                 selectedStallMap[s.id] = if (item != null) existingEntry != null else true
-            }
-            if (!stallPriceMap.containsKey(s.id)) {
-                val p = existingEntry?.price ?: (item?.price ?: 0.0)
-                stallPriceMap[s.id] = if (p > 0) p.toLong().toString() else ""
             }
         }
     }
@@ -1799,6 +1998,9 @@ fun AddEditMenuFullDialog(
             }
         }
     }
+
+    val hppAmount = hppDigits.toDoubleOrNull() ?: 0.0
+    val consumerAmount = consumerPriceDigits.toDoubleOrNull() ?: 0.0
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1833,7 +2035,7 @@ fun AddEditMenuFullDialog(
                                 contentDescription = strings.fotoMenuMakanan,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(64.dp)
+                                    .size(60.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))
                             )
@@ -1841,7 +2043,7 @@ fun AddEditMenuFullDialog(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(64.dp)
+                                    .size(60.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(MaterialTheme.colorScheme.surface)
                                     .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
@@ -1850,7 +2052,7 @@ fun AddEditMenuFullDialog(
                                     imageVector = Icons.Default.AddPhotoAlternate,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size(26.dp)
                                 )
                             }
                         }
@@ -1903,7 +2105,9 @@ fun AddEditMenuFullDialog(
                     label = { Text(strings.namaMenu) },
                     placeholder = { Text(strings.contohMenuHint) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("dialog_menu_name_input")
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dialog_menu_name_input")
                 )
 
                 // Satuan
@@ -1913,46 +2117,54 @@ fun AddEditMenuFullDialog(
                     label = { Text(strings.satuan) },
                     placeholder = { Text(strings.contohSatuanHint) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("dialog_menu_unit_input")
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dialog_menu_unit_input")
                 )
 
-                // HPP Modal
-                val hppAmount = hppDigits.toDoubleOrNull() ?: 0.0
-                OutlinedTextField(
-                    value = if (hppDigits.isEmpty()) "" else FormatUtils.formatNumber(hppAmount),
-                    onValueChange = { input ->
-                        val digits = input.filter { it.isDigit() }
-                        hppDigits = digits
-                    },
-                    label = { Text(strings.hppModalPerPorsi) },
-                    prefix = { Text("Rp ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
-                    placeholder = { Text(strings.contohHppHint) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("dialog_menu_hpp_input")
-                )
-
-                // Harga Standar
-                val defAmount = defaultPriceDigits.toDoubleOrNull() ?: 0.0
-                OutlinedTextField(
-                    value = if (defaultPriceDigits.isEmpty()) "" else FormatUtils.formatNumber(defAmount),
-                    onValueChange = { input ->
-                        val digits = input.filter { it.isDigit() }
-                        defaultPriceDigits = digits
-                    },
-                    label = { Text(strings.hargaJualStandar) },
-                    prefix = { Text("Rp ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
-                    placeholder = { Text(strings.contohHargaStandarHint) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("dialog_menu_default_price_input")
-                )
-
-                // Lapak & Harga Khusus
-                if (stalls.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(4.dp))
+                // Base Price 1: HPP / Modal Produksi
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = strings.hargaJualMasingLapak,
+                        text = if (isEnglish) "1. Production Cost (HPP)" else "1. HPP / Modal Produksi",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    CompactRupiahInput(
+                        digits = hppDigits,
+                        onDigitsChange = { hppDigits = it },
+                        placeholder = "Contoh: 5.000",
+                        height = 48.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dialog_menu_hpp_input")
+                    )
+                }
+
+                // Base Price 2: Harga Jual Konsumen
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = if (isEnglish) "2. Consumer Selling Price" else "2. Harga Jual Konsumen",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    CompactRupiahInput(
+                        digits = consumerPriceDigits,
+                        onDigitsChange = { consumerPriceDigits = it },
+                        placeholder = "Contoh: 10.000",
+                        height = 48.dp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("dialog_menu_default_price_input")
+                    )
+                }
+
+                // Partner Stalls Checklist (Auto-calculated commission & Hak Anda preview)
+                if (stalls.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (isEnglish) "Partner Stalls (Auto Deposit Price)" else "Titipkan ke Lapak (Hak Anda Otomatis)",
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.primary
@@ -1960,8 +2172,13 @@ fun AddEditMenuFullDialog(
 
                     stalls.forEach { stall ->
                         val isChecked = selectedStallMap[stall.id] ?: false
-                        val priceRaw = stallPriceMap[stall.id] ?: ""
-                        val priceAmount = priceRaw.toDoubleOrNull() ?: 0.0
+                        val existingEntry = item?.let { existingMenu ->
+                            allPrices.find { it.stallId == stall.id && it.menuId == existingMenu.id }
+                        }
+                        val effectiveComm = existingEntry?.customCommission ?: stall.commissionPerItem
+                        val autoDeposit = (consumerAmount - effectiveComm).coerceAtLeast(0.0)
+                        val autoProfit = autoDeposit - hppAmount
+
                         Card(
                             shape = RoundedCornerShape(10.dp),
                             colors = CardDefaults.cardColors(
@@ -1971,13 +2188,10 @@ fun AddEditMenuFullDialog(
                                     MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)
                                 }
                             ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 2.dp)
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { selectedStallMap[stall.id] = !isChecked }
@@ -1987,40 +2201,24 @@ fun AddEditMenuFullDialog(
                                     checked = isChecked,
                                     onCheckedChange = { checked -> selectedStallMap[stall.id] = checked }
                                 )
-                                Text(
-                                    text = stall.name,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 12.5.sp,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (isChecked) {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    OutlinedTextField(
-                                        value = if (priceRaw.isEmpty()) "" else FormatUtils.formatNumber(priceAmount),
-                                        onValueChange = { str ->
-                                            val digits = str.filter { it.isDigit() }.take(9)
-                                            stallPriceMap[stall.id] = digits
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stall.name,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (consumerAmount > 0) {
+                                            "Komisi ${FormatUtils.formatRupiah(effectiveComm)} • Hak Anda ${FormatUtils.formatRupiah(autoDeposit)}" +
+                                                if (hppAmount > 0) " (Laba ${FormatUtils.formatRupiah(autoProfit)})" else ""
+                                        } else {
+                                            "Komisi lapak: ${FormatUtils.formatRupiah(effectiveComm)}/item"
                                         },
-                                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.5.sp
-                                        ),
-                                        prefix = {
-                                            Text(
-                                                text = "Rp ",
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        },
-                                        placeholder = { Text("0", fontSize = 11.sp) },
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        singleLine = true,
-                                        shape = RoundedCornerShape(8.dp),
-                                        modifier = Modifier.width(120.dp)
+                                        fontSize = 11.sp,
+                                        color = if (consumerAmount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
@@ -2032,20 +2230,25 @@ fun AddEditMenuFullDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val hpp = hppDigits.toDoubleOrNull() ?: 0.0
-                    val defP = defaultPriceDigits.toDoubleOrNull() ?: 0.0
-                    val convertedStallPrices = mutableMapOf<Long, Double>()
-                    val removedStalls = mutableSetOf<Long>()
+                    val selectedIds = mutableSetOf<Long>()
+                    val removedIds = mutableSetOf<Long>()
                     stalls.forEach { s ->
                         if (selectedStallMap[s.id] == true) {
-                            val p = stallPriceMap[s.id]?.toDoubleOrNull() ?: defP
-                            convertedStallPrices[s.id] = p.coerceAtLeast(0.0)
+                            selectedIds.add(s.id)
                         } else {
-                            removedStalls.add(s.id)
+                            removedIds.add(s.id)
                         }
                     }
                     if (name.isNotBlank()) {
-                        onSave(name.trim(), hpp, unit.trim(), defP, menuPhotoUri, convertedStallPrices, removedStalls)
+                        onSave(
+                            name.trim(),
+                            hppAmount.coerceAtLeast(0.0),
+                            unit.trim().ifBlank { "pcs" },
+                            consumerAmount.coerceAtLeast(0.0),
+                            menuPhotoUri,
+                            selectedIds,
+                            removedIds
+                        )
                     }
                 },
                 modifier = Modifier.testTag("dialog_menu_save_button")

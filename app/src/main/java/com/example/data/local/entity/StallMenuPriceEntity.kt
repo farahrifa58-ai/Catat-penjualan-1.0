@@ -32,5 +32,6 @@ data class StallMenuPriceEntity(
     val id: Long = 0,
     val stallId: Long,
     val menuId: Long,
-    val price: Double
+    val price: Double,
+    val customCommission: Double? = null
 )

@@ -27,13 +27,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -55,7 +53,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,7 +63,9 @@ import com.example.data.local.entity.DepositItemEntity
 import com.example.data.local.entity.StallEntity
 import com.example.model.AppLanguage
 import com.example.model.LucideUtensilsCrossedIcon
+import com.example.model.PaymentStatus
 import com.example.model.TranslationHelper
+import com.example.ui.components.CompactRupiahInput
 import com.example.ui.components.ModernIcons
 import com.example.ui.components.ModernPrimaryButton
 import com.example.ui.components.ModernQuantityStepper
@@ -76,11 +75,13 @@ import com.example.ui.components.PaymentStatusChip
 import com.example.ui.components.SoftDeleteButton
 import com.example.ui.components.neumorphicSurface
 import com.example.ui.theme.StatusAmber
+import com.example.ui.theme.StatusBlue
 import com.example.ui.theme.StatusGreen
 import com.example.ui.viewmodel.MainViewModel
 import com.example.ui.viewmodel.ScreenDestination
 import com.example.util.FormatUtils
 import com.example.util.ImageStorageHelper
+import com.example.util.PricingUtils
 import java.util.Calendar
 
 data class DraftDepositItem(
@@ -88,6 +89,8 @@ data class DraftDepositItem(
     val menuId: Long?,
     var menuName: String,
     var priceSnapshot: Double,
+    var consumerPriceSnapshot: Double,
+    var commissionSnapshot: Double,
     var unit: String,
     var photoUri: String?,
     var quantitySent: Int,
@@ -108,11 +111,22 @@ fun DepositScreen(
     val activeStalls by viewModel.activeStalls.collectAsStateWithLifecycle()
     val allStallPrices by viewModel.allStallPrices.collectAsStateWithLifecycle()
     val allDeposits by viewModel.allDeposits.collectAsStateWithLifecycle()
+    val businessProfile by viewModel.businessProfile.collectAsStateWithLifecycle()
+    val preselectedStallForDeposit by viewModel.selectedStallForDeposit.collectAsStateWithLifecycle()
 
     var dateText by remember { mutableStateOf(FormatUtils.getTodayDateIso()) }
     var openedStallId by remember { mutableStateOf<Long?>(null) }
     var notes by remember { mutableStateOf("") }
     var isHolidayMode by remember { mutableStateOf(false) }
+
+    LaunchedEffect(preselectedStallForDeposit) {
+        if (preselectedStallForDeposit != null) {
+            openedStallId = preselectedStallForDeposit
+            isHolidayMode = false
+            notes = ""
+            viewModel.clearStallForDeposit()
+        }
+    }
 
     val openedStall = remember(openedStallId, activeStalls) {
         activeStalls.find { it.id == openedStallId }
@@ -133,18 +147,21 @@ fun DepositScreen(
             activeMenus
         }
         menusForStall.forEachIndexed { index, m ->
-            val specificPrice = stallPriceEntries.find { it.menuId == m.id }?.price ?: m.price
+            val spEntry = stallPriceEntries.find { it.menuId == m.id }
+            val resolved = PricingUtils.resolve(m, stall, spEntry)
             val initialQty = savedQtys[m.id] ?: 0
             draftItems.add(
                 DraftDepositItem(
                     tempId = index.toLong(),
                     menuId = m.id,
                     menuName = m.name,
-                    priceSnapshot = specificPrice,
+                    priceSnapshot = resolved.depositPrice,
+                    consumerPriceSnapshot = resolved.consumerPrice,
+                    commissionSnapshot = resolved.commissionPerItem,
                     unit = m.unit,
                     photoUri = m.photoUri,
                     quantitySent = initialQty,
-                    needsPriceInput = specificPrice <= 0.0
+                    needsPriceInput = resolved.depositPrice <= 0.0
                 )
             )
         }
@@ -186,13 +203,13 @@ fun DepositScreen(
         modifier = modifier.fillMaxSize()
     ) { currentStall ->
         if (currentStall == null) {
-            // === VIEW A: COMPACT NEUMORPHIC STALL LIST OVERVIEW ===
+            // === VIEW A: UNIFIED 3-STATE STALL CARDS OVERVIEW ===
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Compact Header + Date Selector Card
+                // Header + Date Selector Card
                 item {
                     Card(
                         shape = RoundedCornerShape(16.dp),
@@ -210,36 +227,38 @@ fun DepositScreen(
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = strings.ketukLapakSetoran,
+                                text = if (isEnglish) {
+                                    "Tap Belum Setor to deliver, or Sedang Dititipkan to record sales"
+                                } else {
+                                    "Ketuk Belum Setor untuk titip barang, atau Sedang Dititipkan untuk rekap penjualan"
+                                },
                                 fontSize = 11.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
 
                             Spacer(modifier = Modifier.height(8.dp))
 
-                            Surface(
-                                onClick = { datePickerDialog.show() },
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color.Transparent,
+                            Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(42.dp)
+                                    .height(44.dp)
                                     .neumorphicSurface(
                                         cornerRadius = 12.dp,
                                         containerColor = MaterialTheme.colorScheme.background,
                                         pressed = true,
                                         elevationScale = 0.55f
                                     )
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { datePickerDialog.show() }
+                                    .padding(horizontal = 12.dp)
                                     .testTag("deposit_form_date")
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(horizontal = 12.dp)
+                                    modifier = Modifier.fillMaxSize()
                                 ) {
                                     Text(
                                         text = strings.tanggalSetoran,
@@ -267,7 +286,7 @@ fun DepositScreen(
                     }
                 }
 
-                // Section Title: Pilih Kartu Lapak
+                // Section Title
                 item {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -330,165 +349,293 @@ fun DepositScreen(
                             it.deposit.stallId == stall.id && it.deposit.date == dateText
                         }
                         val todayHoliday = dateDeposits.any { it.isHoliday }
-                        val todaySentTotal = dateDeposits.sumOf { it.totalSent }
-                        val draftCount = stallQuantities[stall.id]?.values?.sum() ?: 0
+                        val pendingDep = dateDeposits.firstOrNull { !it.isHoliday && !it.isSaleRecorded }
+                        val completedDep = dateDeposits.firstOrNull { !it.isHoliday && it.isSaleRecorded }
                         val stallPhotoModel = remember(stall.photoUri) {
                             ImageStorageHelper.resolvePhotoModel(stall.photoUri)
                         }
 
                         val accentColor = when {
                             todayHoliday -> StatusAmber
-                            todaySentTotal > 0 -> StatusGreen
+                            pendingDep != null -> StatusBlue
+                            completedDep != null -> StatusGreen
                             else -> MaterialTheme.colorScheme.primary
                         }
 
                         val accentBorder = when {
-                            todaySentTotal > 0 -> StatusGreen.copy(alpha = 0.45f)
-                            todayHoliday -> StatusAmber.copy(alpha = 0.5f)
+                            pendingDep != null -> StatusBlue.copy(alpha = 0.45f)
+                            completedDep != null -> StatusGreen.copy(alpha = 0.45f)
+                            todayHoliday -> StatusAmber.copy(alpha = 0.45f)
                             else -> null
                         }
 
                         Card(
                             onClick = {
-                                isHolidayMode = false
-                                notes = ""
-                                openedStallId = stall.id
-                                reloadDraftItemsForStall(stall)
+                                when {
+                                    pendingDep != null -> {
+                                        // Sedang Dititipkan -> langsung masuk form Input Hasil Penjualan!
+                                        viewModel.selectDepositForSales(pendingDep)
+                                    }
+                                    completedDep != null -> {
+                                        // Selesai -> buka detail rekap transaksi
+                                        viewModel.selectDepositForDetail(completedDep)
+                                    }
+                                    else -> {
+                                        // Belum Setor -> langsung input jumlah barang titipan hari ini
+                                        isHolidayMode = false
+                                        notes = ""
+                                        openedStallId = stall.id
+                                        reloadDraftItemsForStall(stall)
+                                    }
+                                }
                             },
-                            shape = RoundedCornerShape(15.dp),
+                            shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .neumorphicSurface(
-                                    cornerRadius = 15.dp,
+                                    cornerRadius = 16.dp,
                                     accentBorderColor = accentBorder,
                                     elevationScale = 0.8f
                                 )
                                 .testTag("stall_select_${stall.id}")
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 11.dp, vertical = 9.dp)
+                                    .padding(12.dp)
                             ) {
-                                if (stallPhotoModel != null) {
-                                    AsyncImage(
-                                        model = stallPhotoModel,
-                                        contentDescription = stall.name,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(RoundedCornerShape(11.dp))
-                                            .border(
-                                                1.dp,
-                                                accentColor.copy(alpha = 0.25f),
-                                                RoundedCornerShape(11.dp)
-                                            )
-                                    )
-                                } else {
-                                    PastelIconContainer(
-                                        icon = if (todayHoliday) ModernIcons.UmbrellaHoliday else ModernIcons.Store,
-                                        accentColor = accentColor,
-                                        size = 38.dp,
-                                        iconSize = 18.dp,
-                                        cornerRadius = 11.dp
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.width(10.dp))
-
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = stall.name,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    val (statusText, statusColor, statusBg) = when {
-                                        todayHoliday -> Triple(
-                                            strings.lapakLiburLabel,
-                                            StatusAmber,
-                                            StatusAmber.copy(alpha = 0.13f)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    if (stallPhotoModel != null) {
+                                        AsyncImage(
+                                            model = stallPhotoModel,
+                                            contentDescription = stall.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(42.dp)
+                                                .clip(RoundedCornerShape(11.dp))
+                                                .border(
+                                                    1.dp,
+                                                    accentColor.copy(alpha = 0.25f),
+                                                    RoundedCornerShape(11.dp)
+                                                )
                                         )
-                                        todaySentTotal > 0 -> Triple(
-                                            strings.sudahSetorTanggalIniTemplate.format(todaySentTotal),
-                                            StatusGreen,
-                                            StatusGreen.copy(alpha = 0.12f)
-                                        )
-                                        draftCount > 0 -> Triple(
-                                            strings.draftDipilihTemplate.format(draftCount),
-                                            MaterialTheme.colorScheme.primary,
-                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                                        )
-                                        else -> Triple(
-                                            strings.siapDisetor,
-                                            MaterialTheme.colorScheme.onSurfaceVariant,
-                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                                    } else {
+                                        PastelIconContainer(
+                                            icon = if (todayHoliday) ModernIcons.UmbrellaHoliday else ModernIcons.Store,
+                                            accentColor = accentColor,
+                                            size = 42.dp,
+                                            iconSize = 19.dp,
+                                            cornerRadius = 11.dp
                                         )
                                     }
 
-                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Spacer(modifier = Modifier.width(10.dp))
 
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(50))
-                                                .background(statusBg)
-                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Text(
-                                                text = statusText,
-                                                fontSize = 10.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = statusColor,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        val assignedProductNames = allStallPrices
-                                            .filter { it.stallId == stall.id }
-                                            .mapNotNull { sp -> activeMenus.find { it.id == sp.menuId }?.name }
-                                        val secondaryText = when {
-                                            stall.address.isNotBlank() -> stall.address
-                                            assignedProductNames.isNotEmpty() -> assignedProductNames.joinToString(", ")
-                                            else -> ""
-                                        }
-                                        if (secondaryText.isNotBlank()) {
-                                            Text(
-                                                text = "• $secondaryText",
-                                                fontSize = 11.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                text = stall.name,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 14.5.sp,
+                                                color = MaterialTheme.colorScheme.onSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f, fill = false)
                                             )
+                                            if (stall.commissionPerItem > 0) {
+                                                Text(
+                                                    text = "• Komisi ${FormatUtils.formatRupiah(stall.commissionPerItem)}",
+                                                    fontSize = 10.5.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+
+                                        Spacer(modifier = Modifier.height(4.dp))
+
+                                        val (statusLabel, statusColor, statusBg) = when {
+                                            todayHoliday -> Triple(
+                                                strings.lapakLiburLabel,
+                                                StatusAmber,
+                                                StatusAmber.copy(alpha = 0.14f)
+                                            )
+                                            pendingDep != null -> Triple(
+                                                if (isEnglish) "On Consignment • ${pendingDep.totalSent} pcs"
+                                                else "Sedang Dititipkan • ${pendingDep.totalSent} pcs",
+                                                StatusBlue,
+                                                StatusBlue.copy(alpha = 0.13f)
+                                            )
+                                            completedDep != null -> {
+                                                val payTag = if (completedDep.paymentStatus == PaymentStatus.PAID_IN_FULL) {
+                                                    if (isEnglish) "Paid" else "Lunas"
+                                                } else {
+                                                    if (isEnglish) "Unpaid" else "Belum Bayar"
+                                                }
+                                                Triple(
+                                                    if (isEnglish) "Completed • $payTag" else "Selesai • $payTag",
+                                                    StatusGreen,
+                                                    StatusGreen.copy(alpha = 0.13f)
+                                                )
+                                            }
+                                            else -> Triple(
+                                                if (isEnglish) "Not Delivered" else "Belum Setor",
+                                                MaterialTheme.colorScheme.onSurfaceVariant,
+                                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                            )
+                                        }
+
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(statusBg)
+                                                .padding(horizontal = 9.dp, vertical = 3.dp)
+                                        ) {
+                                            Text(
+                                                text = statusLabel,
+                                                fontSize = 10.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = statusColor,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+
+                                    Spacer(modifier = Modifier.width(8.dp))
+
+                                    if (pendingDep != null || completedDep != null) {
+                                        // Quick "+ Setor" secondary button for adding another deposit on the same day
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f))
+                                                .clickable {
+                                                    isHolidayMode = false
+                                                    notes = ""
+                                                    openedStallId = stall.id
+                                                    reloadDraftItemsForStall(stall)
+                                                }
+                                                .testTag("deposit_extra_add_${stall.id}")
+                                        ) {
+                                            Icon(
+                                                imageVector = ModernIcons.Plus,
+                                                contentDescription = strings.catatSetoran,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    } else {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(30.dp)
+                                                .clip(RoundedCornerShape(9.dp))
+                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                                        ) {
+                                            Icon(
+                                                imageVector = ModernIcons.ChevronRight,
+                                                contentDescription = stall.name,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp)
+                                            )
                                         }
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.width(6.dp))
-
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .clip(RoundedCornerShape(9.dp))
-                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                                ) {
-                                    Icon(
-                                        imageVector = ModernIcons.ChevronRight,
-                                        contentDescription = stall.name,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                // Contextual action strip for Sedang Dititipkan / Selesai
+                                if (pendingDep != null) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(StatusBlue.copy(alpha = 0.09f))
+                                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isEnglish) "Tap to enter sales & remaining qty" else "Ketuk kartu untuk input hasil penjualan",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = StatusBlue
+                                        )
+                                        Icon(
+                                            imageVector = ModernIcons.ChevronRight,
+                                            contentDescription = null,
+                                            tint = StatusBlue,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                } else if (completedDep != null) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(StatusGreen.copy(alpha = 0.09f))
+                                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Terjual ${completedDep.totalSold} • Sisa ${completedDep.totalRemaining}",
+                                                fontSize = 11.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                text = "Tagihan: ${FormatUtils.formatRupiah(completedDep.totalBill)}",
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = StatusGreen
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(9.dp))
+                                                .background(StatusGreen)
+                                                .clickable {
+                                                    val msg = PricingUtils.buildWhatsAppRecapText(
+                                                        businessName = businessProfile.name,
+                                                        deposit = completedDep,
+                                                        isEnglish = isEnglish
+                                                    )
+                                                    PricingUtils.shareViaWhatsApp(context, msg)
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                                .testTag("deposit_wa_recap_${stall.id}")
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Icon(
+                                                    imageVector = ModernIcons.Share2,
+                                                    contentDescription = "Kirim Nota WA",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(5.dp))
+                                                Text(
+                                                    text = if (isEnglish) "Send WA" else "Nota WA",
+                                                    fontSize = 11.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = Color.White
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -599,19 +746,12 @@ fun DepositScreen(
                             .neumorphicSurface(cornerRadius = 16.dp)
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
-                            // Top Bar: Back Button + Stall Info
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Surface(
-                                    onClick = {
-                                        openedStallId = null
-                                        isHolidayMode = false
-                                        notes = ""
-                                    },
-                                    shape = RoundedCornerShape(11.dp),
-                                    color = Color.Transparent,
+                                Box(
+                                    contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .size(38.dp)
                                         .neumorphicSurface(
@@ -619,16 +759,20 @@ fun DepositScreen(
                                             containerColor = MaterialTheme.colorScheme.background,
                                             elevationScale = 0.6f
                                         )
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .clickable {
+                                            openedStallId = null
+                                            isHolidayMode = false
+                                            notes = ""
+                                        }
                                         .testTag("deposit_stall_back_button")
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = ModernIcons.ChevronLeft,
-                                            contentDescription = strings.kembali,
-                                            tint = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(19.dp)
-                                        )
-                                    }
+                                    Icon(
+                                        imageVector = ModernIcons.ChevronLeft,
+                                        contentDescription = strings.kembali,
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(19.dp)
+                                    )
                                 }
 
                                 Spacer(modifier = Modifier.width(10.dp))
@@ -664,7 +808,13 @@ fun DepositScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = if (currentStall.address.isNotBlank()) currentStall.address else strings.catatSetoran,
+                                        text = if (currentStall.commissionPerItem > 0) {
+                                            "Komisi lapak: ${FormatUtils.formatRupiah(currentStall.commissionPerItem)}/item"
+                                        } else if (currentStall.address.isNotBlank()) {
+                                            currentStall.address
+                                        } else {
+                                            strings.catatSetoran
+                                        },
                                         fontSize = 11.5.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -690,7 +840,7 @@ fun DepositScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 11.dp, vertical = 8.dp)
+                                        .padding(horizontal = 11.dp, vertical = 9.dp)
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
@@ -965,8 +1115,8 @@ fun DepositScreen(
                                 .neumorphicSurface(cornerRadius = 15.dp, elevationScale = 0.8f)
                                 .testTag("draft_item_${item.tempId}")
                         ) {
-                            Column(modifier = Modifier.padding(11.dp)) {
-                                // Top row: Food Photo/Icon, Food Name, Soft Delete button
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                // Top row: Photo/Icon, Product Name, Soft Delete button
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -995,20 +1145,31 @@ fun DepositScreen(
                                             )
                                         }
                                         Spacer(modifier = Modifier.width(10.dp))
-                                        Text(
-                                            text = item.menuName,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 14.5.sp,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = item.menuName,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 14.5.sp,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (item.consumerPriceSnapshot > 0.0) {
+                                                Text(
+                                                    text = "Jual ${FormatUtils.formatRupiah(item.consumerPriceSnapshot)} | Komisi ${FormatUtils.formatRupiah(item.commissionSnapshot)}",
+                                                    fontSize = 10.5.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
                                     }
 
                                     Spacer(modifier = Modifier.width(8.dp))
 
                                     SoftDeleteButton(
-                                        size = 32.dp,
+                                        size = 34.dp,
                                         onClick = {
                                             item.menuId?.let { mId ->
                                                 val qMap = stallQuantities.getOrPut(currentStall.id) { mutableMapOf() }
@@ -1022,7 +1183,7 @@ fun DepositScreen(
 
                                 Spacer(modifier = Modifier.height(8.dp))
 
-                                // Bottom row: Stall Price Badge & Quantity Stepper
+                                // Bottom row: Hak Anda Price Badge & Quantity Stepper
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1037,16 +1198,16 @@ fun DepositScreen(
                                                 if (item.priceSnapshot > 0) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
                                                 else StatusAmber.copy(alpha = 0.14f)
                                             )
-                                            .padding(horizontal = 9.dp, vertical = 6.dp)
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
                                     ) {
                                         Text(
                                             text = if (item.priceSnapshot > 0) {
-                                                "${FormatUtils.formatRupiah(item.priceSnapshot)} / ${item.unit}"
+                                                "Hak Anda: ${FormatUtils.formatRupiah(item.priceSnapshot)} / ${item.unit}"
                                             } else {
                                                 "${strings.belumDiisi} (${item.unit})"
                                             },
                                             fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
+                                            fontWeight = FontWeight.Bold,
                                             color = if (item.priceSnapshot > 0) MaterialTheme.colorScheme.primary else StatusAmber,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
@@ -1080,30 +1241,30 @@ fun DepositScreen(
                                 }
 
                                 if ((item.needsPriceInput || item.priceSnapshot <= 0) && idx >= 0) {
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
                                         Text(
                                             text = strings.masukkanHargaLapak,
                                             fontSize = 11.sp,
                                             color = if (item.priceSnapshot <= 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.weight(1f)
                                         )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        OutlinedTextField(
-                                            value = if (item.priceSnapshot > 0) item.priceSnapshot.toLong().toString() else "",
-                                            onValueChange = { str ->
-                                                val digits = str.filter { it.isDigit() }.take(9)
+                                        CompactRupiahInput(
+                                            digits = if (item.priceSnapshot > 0) item.priceSnapshot.toLong().toString() else "",
+                                            onDigitsChange = { digits ->
                                                 val newP = digits.toDoubleOrNull() ?: 0.0
-                                                draftItems[idx] = item.copy(priceSnapshot = newP)
+                                                draftItems[idx] = item.copy(
+                                                    priceSnapshot = newP,
+                                                    consumerPriceSnapshot = newP + item.commissionSnapshot
+                                                )
                                             },
-                                            placeholder = { Text("0", fontSize = 12.sp) },
-                                            prefix = { Text("Rp ", fontSize = 11.sp, fontWeight = FontWeight.Bold) },
-                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                            singleLine = true,
-                                            shape = RoundedCornerShape(10.dp),
-                                            modifier = Modifier
-                                                .width(125.dp)
-                                                .height(46.dp)
+                                            placeholder = "0",
+                                            height = 46.dp,
+                                            modifier = Modifier.width(136.dp)
                                         )
                                     }
                                 }
@@ -1138,13 +1299,14 @@ fun DepositScreen(
                                 onDismissRequest = { menuExpanded = false }
                             ) {
                                 activeMenus.forEach { menu ->
-                                    val stallPrice = allStallPrices.find {
+                                    val spEntry = allStallPrices.find {
                                         it.stallId == currentStall.id && it.menuId == menu.id
-                                    }?.price ?: menu.price
+                                    }
+                                    val resolved = PricingUtils.resolve(menu, currentStall, spEntry)
 
                                     DropdownMenuItem(
                                         text = {
-                                            Text("${menu.name} - ${FormatUtils.formatRupiah(stallPrice)} / ${menu.unit}")
+                                            Text("${menu.name} - Hak ${FormatUtils.formatRupiah(resolved.depositPrice)} / ${menu.unit}")
                                         },
                                         onClick = {
                                             val existing = draftItems.find { it.menuId == menu.id }
@@ -1161,11 +1323,13 @@ fun DepositScreen(
                                                         tempId = System.currentTimeMillis() + draftItems.size,
                                                         menuId = menu.id,
                                                         menuName = menu.name,
-                                                        priceSnapshot = stallPrice,
+                                                        priceSnapshot = resolved.depositPrice,
+                                                        consumerPriceSnapshot = resolved.consumerPrice,
+                                                        commissionSnapshot = resolved.commissionPerItem,
                                                         unit = menu.unit,
                                                         photoUri = menu.photoUri,
                                                         quantitySent = initialQ,
-                                                        needsPriceInput = stallPrice <= 0.0
+                                                        needsPriceInput = resolved.depositPrice <= 0.0
                                                     )
                                                 )
                                                 val qMap = stallQuantities.getOrPut(currentStall.id) { mutableMapOf() }
@@ -1191,6 +1355,8 @@ fun DepositScreen(
                                         menuId = it.menuId,
                                         menuName = it.menuName,
                                         priceSnapshot = it.priceSnapshot,
+                                        consumerPriceSnapshot = it.consumerPriceSnapshot,
+                                        commissionSnapshot = it.commissionSnapshot,
                                         unit = it.unit,
                                         quantitySent = it.quantitySent,
                                         quantitySold = 0,

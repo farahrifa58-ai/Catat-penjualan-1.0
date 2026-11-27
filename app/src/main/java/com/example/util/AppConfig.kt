@@ -9,6 +9,12 @@ object AppConfig {
      */
     var IS_TRIAL: Boolean = false
 
+    /**
+     * Temporarily disabled so users can sign in directly with Google without an activation code.
+     * See LICENSE_SYSTEM_NOTES.md to re-enable activation codes and single-device lock before publishing.
+     */
+    const val REQUIRE_LICENSE_ACTIVATION: Boolean = false
+
     const val DEVELOPER_EMAIL: String = "rendykurniawan0311@gmail.com"
     const val ADMIN_WHATSAPP_NUMBER: String = "6281234567890"
     const val TRIAL_LIMIT_MINUTES: Long = 30 // 30 Menit batas trial

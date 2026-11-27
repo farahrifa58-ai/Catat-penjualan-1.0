@@ -172,7 +172,23 @@ test('buyer cannot create user without atomic code redemption, succeeds with ato
   await assertSucceeds(aliceDb.collection('activation_codes').doc(codeId).get());
   await assertSucceeds(aliceDb.collection('activation_codes').doc('APP-NONE-0000').get());
 
-  // Alice cannot create user doc without redeeming code in same batch
+  // Direct Google Sign-In (OPEN-ACCESS): Alice can create her own profile, Bob cannot create Alice's
+  await assertSucceeds(
+    aliceDb.collection('users').doc(ALICE_UID).set(makeUserProfile(ALICE_UID, ALICE_EMAIL, 'OPEN-ACCESS'))
+  );
+  await assertFails(
+    bobDb.collection('users').doc(ALICE_UID).set(makeUserProfile(ALICE_UID, ALICE_EMAIL, 'OPEN-ACCESS'))
+  );
+  await testEnv.clearFirestore();
+  await assertSucceeds(
+    aDb.collection('activation_codes').doc(codeId).set({
+      status: 'available',
+      createdByUid: ADMIN_UID,
+      createdAt: pastDate(),
+    })
+  );
+
+  // Alice cannot create user doc with a paid licenseCode without redeeming code in same batch
   await assertFails(
     aliceDb.collection('users').doc(ALICE_UID).set(makeUserProfile(ALICE_UID, ALICE_EMAIL, codeId))
   );
@@ -367,7 +383,7 @@ test('user-scoped operational collections allow owner CRUD with validation and d
   await assertFails(bobDb.collection('users').doc(ALICE_UID).collection('menus').get());
   await assertFails(bobDb.collection('users').doc(ALICE_UID).collection('menus').doc('menu_1').delete());
 
-  // Stall + Stall Price + Deposit + DepositItem + Payment
+  // Stall + Stall Price + Deposit + DepositItem + Payment (with commission fields)
   const stallRef = aliceDb.collection('users').doc(ALICE_UID).collection('stalls').doc('stall_1');
   await assertSucceeds(
     stallRef.set({
@@ -375,9 +391,18 @@ test('user-scoped operational collections allow owner CRUD with validation and d
       name: 'Lapak Pasar Pagi',
       address: 'Blok B',
       notes: 'Pagi',
+      commissionPerItem: 2000,
       active: true,
       createdAt: now,
       updatedAt: now,
+    })
+  );
+
+  // Negative commission rejected
+  await assertFails(
+    stallRef.update({
+      commissionPerItem: -500,
+      updatedAt: pastDate(),
     })
   );
 
@@ -387,7 +412,8 @@ test('user-scoped operational collections allow owner CRUD with validation and d
       localId: 1001,
       stallId: 1,
       menuId: 1,
-      price: 4000,
+      price: 8000,
+      customCommission: 1500,
       createdAt: now,
       updatedAt: now,
     })
@@ -416,7 +442,9 @@ test('user-scoped operational collections allow owner CRUD with validation and d
       menuId: 1,
       menuName: 'Risol Mayo',
       unit: 'pcs',
-      priceSnapshot: 4000,
+      priceSnapshot: 8000,
+      consumerPriceSnapshot: 10000,
+      commissionSnapshot: 2000,
       quantitySent: 20,
       quantitySold: 0,
       recordedSale: false,

@@ -35,6 +35,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -53,6 +55,7 @@ class FirestoreAppRepository(
     )
 
     private val idCounter = AtomicLong(System.currentTimeMillis() * 100L)
+    private val seedMutex = Mutex()
 
     private fun nextLocalId(): Long = idCounter.incrementAndGet().coerceAtLeast(1L)
 
@@ -131,6 +134,7 @@ class FirestoreAppRepository(
                 put("address", stall.address.trim())
                 put("notes", stall.notes.trim())
                 stall.photoUri?.takeIf { it.isNotBlank() }?.let { put("photoUri", it) }
+                put("commissionPerItem", stall.commissionPerItem.coerceAtLeast(0.0))
                 put("active", stall.isActive)
                 put("createdAt", FieldValue.serverTimestamp())
                 put("updatedAt", FieldValue.serverTimestamp())
@@ -154,6 +158,7 @@ class FirestoreAppRepository(
                 "name" to stall.name.trim(),
                 "address" to stall.address.trim(),
                 "notes" to stall.notes.trim(),
+                "commissionPerItem" to stall.commissionPerItem.coerceAtLeast(0.0),
                 "active" to stall.isActive,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -214,7 +219,13 @@ class FirestoreAppRepository(
         }
     }
 
-    suspend fun setStallPrice(stallId: Long, menuId: Long, price: Double): Result<Unit> {
+    suspend fun setStallPrice(
+        stallId: Long,
+        menuId: Long,
+        price: Double,
+        customCommission: Double? = null,
+        updateCustomCommission: Boolean = false
+    ): Result<Unit> {
         val docId = "sp_${stallId}_$menuId"
         val path = "users/$userId/stall_prices/$docId"
         return try {
@@ -222,24 +233,32 @@ class FirestoreAppRepository(
             val ref = pricesCol.document(docId)
             val existing = ref.get().await()
             if (existing.exists()) {
-                ref.update(
-                    mapOf(
-                        "price" to price.coerceAtLeast(0.0),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+                val updates = mutableMapOf<String, Any>(
+                    "price" to price.coerceAtLeast(0.0),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+                if (updateCustomCommission) {
+                    if (customCommission != null) {
+                        updates["customCommission"] = customCommission.coerceAtLeast(0.0)
+                    } else {
+                        updates["customCommission"] = FieldValue.delete()
+                    }
+                }
+                ref.update(updates).await()
             } else {
                 val localId = nextLocalId()
-                ref.set(
-                    mapOf(
-                        "localId" to localId,
-                        "stallId" to stallId,
-                        "menuId" to menuId,
-                        "price" to price.coerceAtLeast(0.0),
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+                val data = buildMap<String, Any> {
+                    put("localId", localId)
+                    put("stallId", stallId)
+                    put("menuId", menuId)
+                    put("price", price.coerceAtLeast(0.0))
+                    if (customCommission != null) {
+                        put("customCommission", customCommission.coerceAtLeast(0.0))
+                    }
+                    put("createdAt", FieldValue.serverTimestamp())
+                    put("updatedAt", FieldValue.serverTimestamp())
+                }
+                ref.set(data).await()
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -458,6 +477,8 @@ class FirestoreAppRepository(
                     put("menuName", item.menuName.trim())
                     put("unit", item.unit.trim().ifEmpty { "pcs" })
                     put("priceSnapshot", item.priceSnapshot.coerceAtLeast(0.0))
+                    put("consumerPriceSnapshot", item.consumerPriceSnapshot.coerceAtLeast(0.0))
+                    put("commissionSnapshot", item.commissionSnapshot.coerceAtLeast(0.0))
                     put("quantitySent", safeSent)
                     put("quantitySold", safeSold)
                     put("recordedSale", item.hasRecordedSale)
@@ -625,66 +646,25 @@ class FirestoreAppRepository(
         }
     }
 
-    // === Initial Sample Data Seeding (Once Per User Account) ===
+    // === Clean Account Start (No Dummy Sample Data Seeding) ===
     suspend fun ensureInitialSampleDataSeeded(
         shouldCheckLegacySampleUpgrade: Boolean = false,
         onTemplateChecked: () -> Unit = {}
-    ): Result<Unit> {
+    ): Result<Unit> = seedMutex.withLock {
         val path = "users/$userId"
-        return try {
+        try {
             requireOwnerUid()
             val profileSnap = userDoc.get().await()
             val alreadySeeded = profileSnap.getBoolean("seededDefaults") == true
             if (!alreadySeeded) {
-                val existingMenus = menusCol.limit(1).get().await()
-                val existingStalls = stallsCol.limit(1).get().await()
-                if (existingMenus.isEmpty && existingStalls.isEmpty) {
-                    seedSampleDataBatch()
-                }
-
                 userDoc.update(
                     mapOf(
                         "seededDefaults" to true,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()
-                onTemplateChecked()
-                return Result.success(Unit)
             }
-
-            if (shouldCheckLegacySampleUpgrade) {
-                val existingDeposits = depositsCol.limit(1).get().await()
-                if (existingDeposits.isEmpty) {
-                    val stallDocs = stallsCol.get().await().documents
-                    val menuDocs = menusCol.get().await().documents
-                    val oldDefaultStallNames = setOf(
-                        "Lapak Kantin Sekolah",
-                        "Lapak Pasar Pagi",
-                        "Lapak Warung Kopi Simpang"
-                    )
-                    val oldDefaultMenuNames = setOf(
-                        "Risol Mayo",
-                        "Burger Mini",
-                        "Donat Cokelat",
-                        "Pastel Ayam",
-                        "Lemper Ayam"
-                    )
-                    val stallNames = stallDocs.mapNotNull { it.getString("name") }
-                    val menuNames = menuDocs.mapNotNull { it.getString("name") }
-                    val isOnlyOldSampleData =
-                        (stallNames.isEmpty() || stallNames.all { it in oldDefaultStallNames }) &&
-                            (menuNames.isEmpty() || menuNames.all { it in oldDefaultMenuNames })
-
-                    if (isOnlyOldSampleData) {
-                        clearCollection(pricesCol)
-                        clearCollection(stallsCol)
-                        clearCollection(menusCol)
-                        seedSampleDataBatch()
-                    }
-                }
-                onTemplateChecked()
-            }
-
+            onTemplateChecked()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -692,109 +672,6 @@ class FirestoreAppRepository(
             handleFirestoreError(e, OperationType.WRITE, path)
             Result.failure(e)
         }
-    }
-
-    private suspend fun seedSampleDataBatch() {
-        val batch = db.batch()
-        // 3 produk dengan HPP dan harga jual kosong (0.0) agar diisi langsung oleh pengguna
-        val sampleMenus = listOf(
-            MenuItemEntity(
-                id = 1L,
-                name = "Burger",
-                hpp = 0.0,
-                price = 0.0,
-                unit = "pcs",
-                isActive = true,
-                photoUri = ImageStorageHelper.SAMPLE_PHOTO_BURGER_MINI
-            ),
-            MenuItemEntity(
-                id = 2L,
-                name = "Nasi Oseng Bakso Telur Bawang",
-                hpp = 0.0,
-                price = 0.0,
-                unit = "porsi",
-                isActive = true,
-                photoUri = null
-            ),
-            MenuItemEntity(
-                id = 3L,
-                name = "Sandwich",
-                hpp = 0.0,
-                price = 0.0,
-                unit = "pcs",
-                isActive = true,
-                photoUri = null
-            )
-        )
-        sampleMenus.forEach { m ->
-            val data = buildMap<String, Any> {
-                put("localId", m.id)
-                put("name", m.name)
-                put("hpp", m.hpp)
-                put("price", m.price)
-                put("unit", m.unit)
-                m.photoUri?.let { put("photoUri", it) }
-                put("active", true)
-                put("createdAt", FieldValue.serverTimestamp())
-                put("updatedAt", FieldValue.serverTimestamp())
-            }
-            batch.set(menusCol.document("menu_${m.id}"), data)
-        }
-
-        // 6 lapak contoh (dapat diedit nama atau dihapus pengguna)
-        val sampleStalls = listOf(
-            StallEntity(id = 1L, name = "Tamba Rejo", address = "", notes = "", isActive = true),
-            StallEntity(id = 2L, name = "Tugu Pemudah", address = "", notes = "", isActive = true),
-            StallEntity(id = 3L, name = "SMANsa", address = "", notes = "", isActive = true),
-            StallEntity(id = 4L, name = "Pendopo", address = "", notes = "", isActive = true),
-            StallEntity(id = 5L, name = "Mamiliu", address = "", notes = "", isActive = true),
-            StallEntity(id = 6L, name = "Ganjaran", address = "", notes = "", isActive = true)
-        )
-        sampleStalls.forEach { s ->
-            batch.set(
-                stallsCol.document("stall_${s.id}"),
-                mapOf(
-                    "localId" to s.id,
-                    "name" to s.name,
-                    "address" to s.address,
-                    "notes" to s.notes,
-                    "active" to true,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            )
-        }
-
-        // Pemetaan produk yang disetor ke masing-masing lapak (harga jual masih kosong / 0.0)
-        // menuId: 1L = Burger, 2L = Nasi Oseng Bakso Telur Bawang, 3L = Sandwich
-        val samplePrices = listOf(
-            // 1. Tamba Rejo: Burger, Nasi Oseng Bakso Telur Bawang
-            Triple(1L, 1L, 0.0), Triple(1L, 2L, 0.0),
-            // 2. Tugu Pemudah: Sandwich, Burger, Nasi Oseng Bakso Telur Bawang
-            Triple(2L, 3L, 0.0), Triple(2L, 1L, 0.0), Triple(2L, 2L, 0.0),
-            // 3. SMANsa: Sandwich, Burger, Nasi Oseng Bakso Telur Bawang
-            Triple(3L, 3L, 0.0), Triple(3L, 1L, 0.0), Triple(3L, 2L, 0.0),
-            // 4. Pendopo: Burger
-            Triple(4L, 1L, 0.0),
-            // 5. Mamiliu: Sandwich, Burger, Nasi Oseng Bakso Telur Bawang
-            Triple(5L, 3L, 0.0), Triple(5L, 1L, 0.0), Triple(5L, 2L, 0.0),
-            // 6. Ganjaran: Sandwich, Burger, Nasi Oseng Bakso Telur Bawang
-            Triple(6L, 3L, 0.0), Triple(6L, 1L, 0.0), Triple(6L, 2L, 0.0)
-        )
-        samplePrices.forEachIndexed { idx, (stallId, menuId, price) ->
-            batch.set(
-                pricesCol.document("sp_${stallId}_$menuId"),
-                mapOf(
-                    "localId" to (idx + 1L),
-                    "stallId" to stallId,
-                    "menuId" to menuId,
-                    "price" to price,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            )
-        }
-        batch.commit().await()
     }
 
     // === Backup & Restore (Per Account Cloud JSON) ===
@@ -833,6 +710,7 @@ class FirestoreAppRepository(
                 put("name", s.name)
                 put("address", s.address)
                 put("notes", s.notes)
+                put("commissionPerItem", s.commissionPerItem)
                 put("isActive", s.isActive)
                 put("photoUri", s.photoUri ?: "")
             })
@@ -860,6 +738,9 @@ class FirestoreAppRepository(
                 put("stallId", p.stallId)
                 put("menuId", p.menuId)
                 put("price", p.price)
+                if (p.customCommission != null) {
+                    put("customCommission", p.customCommission)
+                }
             })
         }
         root.put("stall_menu_prices", pricesArray)
@@ -887,6 +768,8 @@ class FirestoreAppRepository(
                 put("menuName", di.menuName)
                 put("unit", di.unit)
                 put("priceSnapshot", di.priceSnapshot)
+                put("consumerPriceSnapshot", di.consumerPriceSnapshot)
+                put("commissionSnapshot", di.commissionSnapshot)
                 put("quantitySent", di.quantitySent)
                 put("quantitySold", di.quantitySold)
                 put("hasRecordedSale", di.hasRecordedSale)
@@ -956,6 +839,7 @@ class FirestoreAppRepository(
                             name = obj.getString("name"),
                             address = obj.optString("address", ""),
                             notes = obj.optString("notes", ""),
+                            commissionPerItem = obj.optDouble("commissionPerItem", 0.0).coerceAtLeast(0.0),
                             isActive = obj.optBoolean("isActive", true),
                             photoUri = obj.optString("photoUri").takeIf { it.isNotBlank() }
                         )
@@ -986,10 +870,13 @@ class FirestoreAppRepository(
                 val arr = root.getJSONArray("stall_menu_prices")
                 for (i in 0 until arr.length()) {
                     val obj = arr.getJSONObject(i)
+                    val hasCustomComm = obj.has("customCommission") && !obj.isNull("customCommission")
                     setStallPrice(
                         stallId = obj.getLong("stallId"),
                         menuId = obj.getLong("menuId"),
-                        price = obj.getDouble("price")
+                        price = obj.getDouble("price"),
+                        customCommission = if (hasCustomComm) obj.optDouble("customCommission", 0.0) else null,
+                        updateCustomCommission = hasCustomComm
                     )
                 }
             }
@@ -1008,6 +895,8 @@ class FirestoreAppRepository(
                         menuName = obj.getString("menuName"),
                         unit = obj.optString("unit", "pcs"),
                         priceSnapshot = obj.optDouble("priceSnapshot", 0.0),
+                        consumerPriceSnapshot = obj.optDouble("consumerPriceSnapshot", 0.0),
+                        commissionSnapshot = obj.optDouble("commissionSnapshot", 0.0),
                         quantitySent = obj.optInt("quantitySent", 0),
                         quantitySold = obj.optInt("quantitySold", 0),
                         hasRecordedSale = obj.optBoolean("hasRecordedSale", obj.optInt("quantitySold", 0) > 0),

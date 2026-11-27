@@ -30,6 +30,9 @@ fun StatCard(
     iconTint: Color,
     containerColor: Color = MaterialTheme.colorScheme.surface,
     compact: Boolean = false,
+    subtitle: String? = null,
+    valueColor: Color? = null,
+    accentBorderColor: Color? = null,
     modifier: Modifier = Modifier
 ) {
     val radius = if (compact) 15.dp else 17.dp
@@ -40,7 +43,8 @@ fun StatCard(
         modifier = modifier.neumorphicSurface(
             cornerRadius = radius,
             containerColor = containerColor,
-            elevationScale = if (compact) 0.78f else 0.9f
+            accentBorderColor = accentBorderColor,
+            elevationScale = if (compact) 0.75f else 0.9f
         )
     ) {
         Column(
@@ -57,14 +61,14 @@ fun StatCard(
                 PastelIconContainer(
                     icon = icon,
                     accentColor = iconTint,
-                    size = if (compact) 28.dp else 34.dp,
-                    iconSize = if (compact) 15.dp else 17.dp,
-                    cornerRadius = if (compact) 9.dp else 11.dp
+                    size = if (compact) 26.dp else 34.dp,
+                    iconSize = if (compact) 14.dp else 17.dp,
+                    cornerRadius = if (compact) 8.dp else 11.dp
                 )
-                Spacer(modifier = Modifier.width(if (compact) 7.dp else 9.dp))
+                Spacer(modifier = Modifier.width(if (compact) 6.dp else 9.dp))
                 Text(
                     text = title,
-                    fontSize = if (compact) 11.sp else 11.5.sp,
+                    fontSize = if (compact) 10.5.sp else 11.5.sp,
                     letterSpacing = (-0.2).sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold,
@@ -76,13 +80,23 @@ fun StatCard(
             Spacer(modifier = Modifier.height(if (compact) 5.dp else 8.dp))
             Text(
                 text = value,
-                fontSize = if (compact) 14.5.sp else 16.sp,
+                fontSize = if (compact) 14.sp else 16.5.sp,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = valueColor ?: MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

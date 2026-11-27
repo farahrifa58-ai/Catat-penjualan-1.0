@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,6 +24,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -45,13 +48,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.util.FormatUtils
 import com.example.ui.theme.EmeraldDarkGradientEnd
 import com.example.ui.theme.EmeraldDarkGradientStart
 import com.example.ui.theme.EmeraldGradientEnd
@@ -481,25 +488,25 @@ fun ModernFilterPill(
         label = "FilterPillContent"
     )
 
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(50),
-        color = Color.Transparent,
-        shadowElevation = 0.dp,
+    val pillShape = RoundedCornerShape(50)
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
-            .height(34.dp)
+            .height(38.dp)
             .neumorphicSurface(
-                cornerRadius = 17.dp,
+                cornerRadius = 19.dp,
                 containerColor = bgColor,
                 pressed = selected,
                 accentBorderColor = if (selected) activeContainerColor else null,
-                elevationScale = 0.65f
+                elevationScale = 0.55f
             )
+            .clip(pillShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 5.dp)
+            horizontalArrangement = Arrangement.Center
         ) {
             if (icon != null) {
                 Icon(
@@ -538,21 +545,19 @@ fun ModernQuantityStepper(
     accentColor: Color = MaterialTheme.colorScheme.primary,
     compact: Boolean = false
 ) {
-    val buttonSize = if (compact) 30.dp else 34.dp
-    val iconSize = if (compact) 14.dp else 16.dp
+    val buttonSize = if (compact) 34.dp else 38.dp
+    val iconSize = if (compact) 15.dp else 17.dp
     val corner = if (compact) 10.dp else 11.dp
-    val numSize = if (compact) 13.5.sp else 15.5.sp
+    val numSize = if (compact) 14.sp else 16.sp
+    val btnShape = RoundedCornerShape(corner)
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
         modifier = modifier
     ) {
-        Surface(
-            onClick = onDecrease,
-            enabled = canDecrease,
-            shape = RoundedCornerShape(corner),
-            color = Color.Transparent,
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(buttonSize)
                 .neumorphicSurface(
@@ -560,39 +565,41 @@ fun ModernQuantityStepper(
                     containerColor = if (canDecrease) {
                         MaterialTheme.colorScheme.surface
                     } else {
-                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
                     },
                     pressed = !canDecrease,
-                    elevationScale = 0.6f
+                    elevationScale = 0.55f
                 )
+                .clip(btnShape)
+                .clickable(enabled = canDecrease, onClick = onDecrease)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = ModernIcons.Minus,
-                    contentDescription = "-",
-                    tint = if (canDecrease) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-                    },
-                    modifier = Modifier.size(iconSize)
-                )
-            }
+            Icon(
+                imageVector = ModernIcons.Minus,
+                contentDescription = "-",
+                tint = if (canDecrease) {
+                    MaterialTheme.colorScheme.onSurface
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+                },
+                modifier = Modifier.size(iconSize)
+            )
         }
 
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .widthIn(min = if (compact) 26.dp else 32.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .widthIn(min = if (compact) 30.dp else 36.dp)
+                .height(buttonSize)
+                .clip(RoundedCornerShape(9.dp))
                 .then(
                     if (onValueClick != null) {
                         Modifier
-                            .background(accentColor.copy(alpha = 0.08f))
+                            .background(accentColor.copy(alpha = 0.10f))
+                            .border(1.dp, accentColor.copy(alpha = 0.25f), RoundedCornerShape(9.dp))
                             .clickable(onClick = onValueClick)
-                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                            .padding(horizontal = 8.dp)
                     } else {
-                        Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
+                        Modifier.padding(horizontal = 4.dp)
                     }
                 )
         ) {
@@ -605,22 +612,20 @@ fun ModernQuantityStepper(
             )
         }
 
-        Surface(
-            onClick = onIncrease,
-            enabled = canIncrease,
-            shape = RoundedCornerShape(corner),
-            color = if (canIncrease) accentColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-            shadowElevation = if (canIncrease) 2.dp else 0.dp,
-            modifier = Modifier.size(buttonSize)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(buttonSize)
+                .clip(btnShape)
+                .background(if (canIncrease) accentColor else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                .clickable(enabled = canIncrease, onClick = onIncrease)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = ModernIcons.Plus,
-                    contentDescription = "+",
-                    tint = if (canIncrease) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
-                    modifier = Modifier.size(iconSize)
-                )
-            }
+            Icon(
+                imageVector = ModernIcons.Plus,
+                contentDescription = "+",
+                tint = if (canIncrease) Color.White else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                modifier = Modifier.size(iconSize)
+            )
         }
     }
 }
@@ -686,6 +691,7 @@ fun SemanticConditionPill(
 
 /**
  * Soft-neumorphic square action buttons for Edit and Delete.
+ * Uses Box + clickable to avoid Material 3 Surface minimumInteractiveComponentSize visual overlap.
  */
 @Composable
 fun SoftEditButton(
@@ -697,24 +703,24 @@ fun SoftEditButton(
 ) {
     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
     val bgColor = if (isDark) SoftEditBgDark else SoftEditBgLight
-    val shape = RoundedCornerShape(11.dp)
+    val shape = RoundedCornerShape(10.dp)
 
-    Surface(
-        onClick = onClick,
-        shape = shape,
-        color = Color.Transparent,
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = (if (label == null) modifier.size(size) else modifier.height(size))
             .neumorphicSurface(
-                cornerRadius = 11.dp,
+                cornerRadius = 10.dp,
                 containerColor = bgColor,
-                accentBorderColor = SoftEditIcon.copy(alpha = 0.22f),
-                elevationScale = 0.55f
+                accentBorderColor = SoftEditIcon.copy(alpha = 0.26f),
+                elevationScale = 0.45f
             )
+            .clip(shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = if (label == null) 0.dp else 10.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = if (label == null) 0.dp else 10.dp)
+            horizontalArrangement = Arrangement.Center
         ) {
             Icon(
                 imageVector = ModernIcons.Pencil,
@@ -729,7 +735,8 @@ fun SoftEditButton(
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = SoftEditIcon,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
@@ -745,27 +752,99 @@ fun SoftDeleteButton(
 ) {
     val isDark = MaterialTheme.colorScheme.background.red < 0.2f
     val bgColor = if (isDark) SoftDeleteBgDark else SoftDeleteBgLight
-    val shape = RoundedCornerShape(11.dp)
+    val shape = RoundedCornerShape(10.dp)
 
-    Surface(
-        onClick = onClick,
-        shape = shape,
-        color = Color.Transparent,
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
             .size(size)
             .neumorphicSurface(
-                cornerRadius = 11.dp,
+                cornerRadius = 10.dp,
                 containerColor = bgColor,
-                accentBorderColor = SoftDeleteIcon.copy(alpha = 0.22f),
-                elevationScale = 0.55f
+                accentBorderColor = SoftDeleteIcon.copy(alpha = 0.26f),
+                elevationScale = 0.45f
             )
+            .clip(shape)
+            .clickable(onClick = onClick)
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = ModernIcons.Trash2,
-                contentDescription = contentDescription,
-                tint = SoftDeleteIcon,
-                modifier = Modifier.size(16.dp)
+        Icon(
+            imageVector = ModernIcons.Trash2,
+            contentDescription = contentDescription,
+            tint = SoftDeleteIcon,
+            modifier = Modifier.size(16.dp)
+        )
+    }
+}
+
+/**
+ * Clean, non-clipping 48.dp Rupiah numeric input field.
+ * Uses BasicTextField inside a bordered container so numbers never clip vertically.
+ */
+@Composable
+fun CompactRupiahInput(
+    digits: String,
+    onDigitsChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String = "0",
+    height: Dp = 46.dp,
+    enabled: Boolean = true
+) {
+    val numericValue = digits.toDoubleOrNull() ?: 0.0
+    val displayValue = if (digits.isEmpty()) "" else FormatUtils.formatNumber(numericValue)
+    val shape = RoundedCornerShape(10.dp)
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .height(height)
+            .clip(shape)
+            .background(
+                if (enabled) MaterialTheme.colorScheme.surface
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+            )
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                shape = shape
+            )
+            .padding(horizontal = 10.dp)
+    ) {
+        Text(
+            text = "Rp",
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Box(
+            contentAlignment = Alignment.CenterStart,
+            modifier = Modifier.weight(1f)
+        ) {
+            if (displayValue.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    maxLines = 1
+                )
+            }
+            BasicTextField(
+                value = displayValue,
+                onValueChange = { input ->
+                    val clean = input.filter { it.isDigit() }.take(9)
+                    onDigitsChange(clean)
+                },
+                enabled = enabled,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                textStyle = TextStyle(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                ),
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }

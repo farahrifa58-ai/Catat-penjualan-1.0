@@ -124,8 +124,8 @@ fun ExpenseScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 92.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Compact Neumorphic Summary Grid
             item {
@@ -162,14 +162,15 @@ fun ExpenseScreen(
                 }
             }
 
-            // Category & Date Filter Pills
+            // Category & Date Filter Pills (clean vertical separation)
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
+                            .padding(vertical = 3.dp)
                     ) {
                         ModernFilterPill(
                             label = strings.filterSemua,
@@ -195,6 +196,7 @@ fun ExpenseScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
+                            .padding(vertical = 3.dp)
                     ) {
                         ModernFilterPill(
                             label = strings.filterSemua,

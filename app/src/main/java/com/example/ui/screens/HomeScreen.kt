@@ -102,19 +102,6 @@ fun HomeScreen(
         }
     }
 
-    // Hitung total HPP (modal produk yang dikirim) pada tanggal yang dipilih
-    val totalHppSent = remember(todayDeposits, allMenuItems) {
-        val menuMap = allMenuItems.associateBy { it.id }
-        val menuNameMap = allMenuItems.associateBy { it.name.trim().lowercase() }
-        todayDeposits.sumOf { d ->
-            d.items.sumOf { item ->
-                val h = (item.menuId?.let { menuMap[it]?.hpp }
-                    ?: menuNameMap[item.menuName.trim().lowercase()]?.hpp) ?: 0.0
-                item.quantitySent * h
-            }
-        }
-    }
-
     // Date picker dialog
     val calendar = Calendar.getInstance()
     val datePickerDialog = DatePickerDialog(
@@ -215,7 +202,7 @@ fun HomeScreen(
             }
         }
 
-        // 2. Compact Summary Grid (Ringkasan Usaha)
+        // 2. Informative Summary Hierarchy (Ringkasan Usaha)
         item {
             Column(modifier = Modifier.padding(horizontal = 14.dp)) {
                 Row(
@@ -223,126 +210,207 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 2.dp, bottom = 6.dp)
+                        .padding(top = 2.dp, bottom = 8.dp)
                 ) {
                     Text(
                         text = strings.summaryTitle,
-                        fontSize = 15.sp,
+                        fontSize = 15.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground
                     )
-                    if (summary.totalExpenses > 0 || summary.totalRevenue > 0) {
+                    if (deliveredStallsCount > 0) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
-                                .background(
-                                    if (summary.netProfit >= 0) StatusGreen.copy(alpha = 0.12f)
-                                    else StatusRed.copy(alpha = 0.12f)
-                                )
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f))
                                 .padding(horizontal = 10.dp, vertical = 3.dp)
                         ) {
                             Text(
-                                text = "${strings.labaBersihLabel}: ${FormatUtils.formatRupiah(summary.netProfit)}",
+                                text = "$deliveredStallsCount ${strings.lapakUnit}",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (summary.netProfit >= 0) StatusGreen else StatusRed,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1
                             )
                         }
                     }
                 }
 
-                // Row 1: Lapak Kirim & Dikirim
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Baris 1 (2 kartu utama): Total Tagihan Setoran & Untung Bersih
+                val isProfitPositive = summary.netProfit >= 0.0
+                val netProfitColor = if (isProfitPositive) StatusGreen else StatusRed
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     StatCard(
-                        title = strings.totalLapakDikirim,
-                        value = "$deliveredStallsCount ${strings.lapakUnit}",
-                        icon = ModernIcons.Store,
-                        iconTint = Color(0xFF6D28D9),
-                        compact = true,
-                        modifier = Modifier.weight(1f).testTag("stat_card_stalls_delivered")
+                        title = if (isEnglish) "Total Billable" else "Total Tagihan Setoran",
+                        value = FormatUtils.formatRupiah(summary.totalRevenue),
+                        subtitle = if (isEnglish) "Net receivable from stalls" else "Hak bersih dari semua lapak",
+                        icon = ModernIcons.Coins,
+                        iconTint = MaterialTheme.colorScheme.primary,
+                        valueColor = MaterialTheme.colorScheme.primary,
+                        accentBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                        compact = false,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("stat_card_revenue")
                     )
                     StatCard(
-                        title = strings.totalDikirim,
+                        title = if (isEnglish) "Net Profit" else "Untung Bersih",
+                        value = FormatUtils.formatRupiah(summary.netProfit),
+                        subtitle = "HPP ${FormatUtils.formatRupiah(summary.totalCogs)}",
+                        icon = ModernIcons.TrendingUp,
+                        iconTint = netProfitColor,
+                        valueColor = netProfitColor,
+                        accentBorderColor = netProfitColor.copy(alpha = 0.28f),
+                        compact = false,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("stat_card_net_profit")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Baris 2 (3 kartu kuantitas sejajar): Dikirim, Terjual, Sisa
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    HomeQuantityMiniCard(
+                        title = strings.dikirim,
                         value = FormatUtils.formatNumber(summary.totalSent),
                         icon = ModernIcons.TruckOutline,
-                        iconTint = MaterialTheme.colorScheme.primary,
-                        compact = true,
-                        modifier = Modifier.weight(1f).testTag("stat_card_sent")
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("stat_card_sent")
                     )
-                }
-
-                Spacer(modifier = Modifier.height(7.dp))
-
-                // Row 2: Terjual & Sisa
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatCard(
-                        title = strings.totalTerjual,
+                    HomeQuantityMiniCard(
+                        title = strings.terjual,
                         value = FormatUtils.formatNumber(summary.totalSold),
                         icon = ModernIcons.ShoppingBag,
-                        iconTint = StatusGreen,
-                        compact = true,
-                        modifier = Modifier.weight(1f).testTag("stat_card_sold")
+                        accentColor = StatusGreen,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("stat_card_sold")
                     )
-                    StatCard(
-                        title = strings.totalSisa,
+                    HomeQuantityMiniCard(
+                        title = strings.sisa,
                         value = FormatUtils.formatNumber(summary.totalRemaining),
                         icon = ModernIcons.AlertTriangle,
-                        iconTint = StatusAmber,
-                        compact = true,
-                        modifier = Modifier.weight(1f).testTag("stat_card_remaining")
+                        accentColor = StatusAmber,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("stat_card_remaining")
                     )
                 }
 
-                Spacer(modifier = Modifier.height(7.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                // Row 3: Total HPP & Total Omzet
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Baris 3 (2 kartu status bayar): Sudah Diterima (Lunas) & Sisa Tagihan (Belum Bayar)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     StatCard(
-                        title = strings.totalHpp,
-                        value = FormatUtils.formatRupiah(totalHppSent),
-                        icon = ModernIcons.PackageBox,
-                        iconTint = Color(0xFF0F766E),
-                        compact = true,
-                        modifier = Modifier.weight(1f).testTag("stat_card_hpp")
-                    )
-                    StatCard(
-                        title = strings.totalOmzet,
-                        value = FormatUtils.formatRupiah(summary.totalRevenue),
-                        icon = ModernIcons.Coins,
-                        iconTint = StatusGreen,
-                        compact = true,
-                        modifier = Modifier.weight(1f).testTag("stat_card_revenue")
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(7.dp))
-
-                // Row 4: Diterima & Sisa Tagihan
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatCard(
-                        title = strings.totalUangDiterima,
+                        title = if (isEnglish) "Received (Paid)" else "Sudah Diterima (Lunas)",
                         value = FormatUtils.formatRupiah(summary.totalCashReceived),
                         icon = ModernIcons.Wallet,
                         iconTint = StatusBlue,
+                        valueColor = StatusBlue,
                         compact = true,
-                        modifier = Modifier.weight(1f).testTag("stat_card_cash")
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("stat_card_cash")
                     )
                     StatCard(
-                        title = strings.sisaTagihanLapak,
+                        title = if (isEnglish) "Unpaid Balance" else "Sisa Tagihan (Belum Bayar)",
                         value = FormatUtils.formatRupiah(summary.totalReceivable),
                         icon = ModernIcons.SalesOutline,
                         iconTint = if (summary.totalReceivable > 0) StatusAmber else StatusGreen,
+                        valueColor = if (summary.totalReceivable > 0) StatusAmber else StatusGreen,
                         compact = true,
-                        modifier = Modifier.weight(1f).testTag("stat_card_receivable")
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("stat_card_receivable")
                     )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Kartu Pintasan: Pengeluaran & Modal
+                Card(
+                    onClick = { viewModel.navigateTo(ScreenDestination.PENGELUARAN) },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .neumorphicSurface(
+                            cornerRadius = 16.dp,
+                            accentBorderColor = StatusAmber.copy(alpha = 0.25f),
+                            elevationScale = 0.8f
+                        )
+                        .testTag("home_expense_shortcut_card")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 11.dp)
+                    ) {
+                        PastelIconContainer(
+                            icon = ModernIcons.WalletCards,
+                            accentColor = StatusRed,
+                            size = 40.dp,
+                            iconSize = 19.dp,
+                            cornerRadius = 11.dp
+                        )
+                        Spacer(modifier = Modifier.width(11.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isEnglish) "Expenses & Capital" else "Pengeluaran & Modal",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (summary.totalExpenses > 0) {
+                                    "Ops: ${FormatUtils.formatRupiah(summary.totalOperationalExpense)} • Modal: ${FormatUtils.formatRupiah(summary.totalCapitalExpense)}"
+                                } else {
+                                    if (isEnglish) "Track operational costs & raw material capital" else "Catat biaya operasional & belanja modal bahan"
+                                },
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                        ) {
+                            Icon(
+                                imageVector = ModernIcons.ChevronRight,
+                                contentDescription = if (isEnglish) "Expenses & Capital" else "Pengeluaran & Modal",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        // 3. Quick Action Primary CTA (Immediately visible above bottom bar)
+        // 3. Quick Action Primary CTA
         item {
             Box(
                 modifier = Modifier
@@ -352,7 +420,7 @@ fun HomeScreen(
                 ModernPrimaryButton(
                     text = strings.buatSetoranPertama,
                     icon = ModernIcons.Plus,
-                    height = 44.dp,
+                    height = 46.dp,
                     onClick = { viewModel.navigateTo(ScreenDestination.SETORAN) },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -808,3 +876,60 @@ fun DepositCardItem(
         }
     }
 }
+
+@Composable
+private fun HomeQuantityMiniCard(
+    title: String,
+    value: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        shape = RoundedCornerShape(15.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier = modifier.neumorphicSurface(
+            cornerRadius = 15.dp,
+            accentBorderColor = accentColor.copy(alpha = 0.22f),
+            elevationScale = 0.75f
+        )
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp)
+        ) {
+            PastelIconContainer(
+                icon = icon,
+                accentColor = accentColor,
+                size = 30.dp,
+                iconSize = 15.dp,
+                cornerRadius = 9.dp
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = value,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = accentColor,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(1.dp))
+            Text(
+                text = title,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+

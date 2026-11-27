@@ -134,7 +134,7 @@ data class ReportSummary(
                 .sumOf { it.amount }
             val totalExp = operationalExpense + capitalExpense
             val gross = revenue - cogs
-            val net = revenue - cogs - totalExp
+            val net = revenue - cogs - operationalExpense
 
             val performances = menuMap.values.map {
                 MenuItemPerformance(

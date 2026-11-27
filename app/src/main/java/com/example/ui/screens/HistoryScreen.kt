@@ -262,13 +262,13 @@ fun HistoryScreen(
             )
         }
 
-        // Sleek Soft Neumorphic Filter Chips Bar
+        // Sleek Soft Neumorphic Filter Chips Bar (generous vertical separation)
         Column(
-            verticalArrangement = Arrangement.spacedBy(7.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.background)
-                .padding(top = 8.dp, bottom = 8.dp)
+                .padding(top = 10.dp, bottom = 10.dp)
         ) {
             // Row 1: Stall Filter Pills
             Row(
@@ -276,7 +276,7 @@ fun HistoryScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp)
+                    .padding(horizontal = 14.dp, vertical = 3.dp)
             ) {
                 ModernFilterPill(
                     label = strings.semuaLapak,
@@ -300,7 +300,7 @@ fun HistoryScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp)
+                    .padding(horizontal = 14.dp, vertical = 3.dp)
             ) {
                 ModernFilterPill(
                     label = strings.filterSemua,

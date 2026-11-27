@@ -74,6 +74,7 @@ data class StallDoc(
     val address: String = "",
     val notes: String = "",
     val photoUri: String? = null,
+    val commissionPerItem: Double = 0.0,
     val active: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -84,6 +85,7 @@ data class StallDoc(
         address = address,
         notes = notes,
         photoUri = photoUri?.takeIf { it.isNotBlank() },
+        commissionPerItem = commissionPerItem.coerceAtLeast(0.0),
         isActive = active,
         createdAt = createdAt?.toDate()?.time ?: System.currentTimeMillis()
     )
@@ -97,6 +99,7 @@ data class StallMenuPriceDoc(
     val stallId: Long = 0L,
     val menuId: Long = 0L,
     val price: Double = 0.0,
+    val customCommission: Double? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -104,7 +107,8 @@ data class StallMenuPriceDoc(
         id = localId,
         stallId = stallId,
         menuId = menuId,
-        price = price
+        price = price,
+        customCommission = customCommission?.coerceAtLeast(0.0)
     )
 }
 
@@ -143,6 +147,8 @@ data class DepositItemDoc(
     val menuName: String = "",
     val unit: String = "pcs",
     val priceSnapshot: Double = 0.0,
+    val consumerPriceSnapshot: Double = 0.0,
+    val commissionSnapshot: Double = 0.0,
     val quantitySent: Int = 0,
     val quantitySold: Int = 0,
     val recordedSale: Boolean = false,
@@ -158,6 +164,8 @@ data class DepositItemDoc(
         menuId = menuId,
         menuName = menuName,
         priceSnapshot = priceSnapshot,
+        consumerPriceSnapshot = consumerPriceSnapshot,
+        commissionSnapshot = commissionSnapshot,
         unit = unit,
         quantitySent = quantitySent,
         quantitySold = quantitySold,

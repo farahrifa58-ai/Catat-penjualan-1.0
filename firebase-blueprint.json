@@ -85,6 +85,7 @@
         "address": { "type": "string", "description": "Stall address" },
         "notes": { "type": "string", "description": "Optional notes" },
         "photoUri": { "type": "string", "description": "Optional image URI" },
+        "commissionPerItem": { "type": "number", "description": "Default stall commission deduction per item (Rp)" },
         "active": { "type": "boolean", "description": "Whether stall is active" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
@@ -93,13 +94,14 @@
     },
     "StallMenuPrice": {
       "title": "Stall Menu Price",
-      "description": "User-scoped custom selling price for a menu item at a specific stall.",
+      "description": "User-scoped assignment and optional custom commission for a menu item at a specific stall.",
       "type": "object",
       "properties": {
         "localId": { "type": "integer", "description": "Stable numeric ID" },
         "stallId": { "type": "integer", "description": "Stall numeric ID" },
         "menuId": { "type": "integer", "description": "Menu numeric ID" },
-        "price": { "type": "number", "description": "Custom stall selling price" },
+        "price": { "type": "number", "description": "Resolved deposit price (consumer price minus commission)" },
+        "customCommission": { "type": "number", "description": "Optional per-product commission override at this stall" },
         "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
         "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
       },
@@ -132,7 +134,9 @@
         "menuId": { "type": "integer", "description": "Optional menu numeric ID" },
         "menuName": { "type": "string", "description": "Snapshot menu name" },
         "unit": { "type": "string", "description": "Unit label" },
-        "priceSnapshot": { "type": "number", "description": "Snapshot unit selling price" },
+        "priceSnapshot": { "type": "number", "description": "Snapshot net deposit price per unit (Hak Anda)" },
+        "consumerPriceSnapshot": { "type": "number", "description": "Snapshot consumer selling price per unit" },
+        "commissionSnapshot": { "type": "number", "description": "Snapshot stall commission per unit" },
         "quantitySent": { "type": "integer", "description": "Quantity delivered" },
         "quantitySold": { "type": "integer", "description": "Quantity sold" },
         "recordedSale": { "type": "boolean", "description": "Whether sales have been recorded" },
