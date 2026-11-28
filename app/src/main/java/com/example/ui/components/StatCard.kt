@@ -63,27 +63,29 @@ fun StatCard(
                     icon = icon,
                     accentColor = iconTint,
                     containerColor = iconContainerColor,
-                    size = if (compact) 28.dp else 34.dp,
-                    iconSize = if (compact) 15.dp else 17.dp,
-                    cornerRadius = if (compact) 8.dp else 11.dp
+                    size = if (compact) 28.dp else 32.dp,
+                    iconSize = if (compact) 15.dp else 16.dp,
+                    cornerRadius = if (compact) 8.dp else 10.dp
                 )
-                Spacer(modifier = Modifier.width(if (compact) 7.dp else 9.dp))
+                Spacer(modifier = Modifier.width(if (compact) 7.dp else 8.dp))
                 Text(
                     text = title,
                     fontSize = if (compact) 11.sp else 11.5.sp,
+                    lineHeight = if (compact) 13.5.sp else 14.5.sp,
                     letterSpacing = (-0.1).sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 2,
+                    softWrap = true,
+                    overflow = TextOverflow.Clip,
                     modifier = Modifier.weight(1f)
                 )
             }
             Spacer(modifier = Modifier.height(if (compact) 6.dp else 8.dp))
             Text(
                 text = value,
-                fontSize = if (compact) 14.5.sp else 16.5.sp,
+                fontSize = if (compact) 14.sp else 15.5.sp,
+                letterSpacing = (-0.25).sp,
                 fontWeight = FontWeight.Bold,
                 color = valueColor ?: MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -95,9 +97,10 @@ fun StatCard(
                 Text(
                     text = subtitle,
                     fontSize = 10.5.sp,
+                    lineHeight = 13.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    maxLines = 2,
+                    overflow = TextOverflow.Clip
                 )
             }
         }

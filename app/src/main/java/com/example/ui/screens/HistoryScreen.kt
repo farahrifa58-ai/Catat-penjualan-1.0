@@ -4,8 +4,11 @@ import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -84,6 +87,9 @@ import com.example.util.FormatUtils
 import com.example.util.ReportExportFormat
 import com.example.util.ReportExportHelper
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 enum class HistoryFilter {
     ALL,
@@ -111,8 +117,16 @@ fun HistoryScreen(
     var searchQuery by remember { mutableStateOf("") }
     var filterType by remember { mutableStateOf(HistoryFilter.ALL) }
     var selectedStallId by remember { mutableStateOf<Long?>(null) } // null = Semua Lapak
+    val initialCal = remember { Calendar.getInstance() }
+    var selectedYear by remember { mutableIntStateOf(initialCal.get(Calendar.YEAR)) }
+    var selectedMonth by remember { mutableIntStateOf(initialCal.get(Calendar.MONTH) + 1) } // 1..12
+    var showMonthYearPicker by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
     var pendingSafExport by remember { mutableStateOf<Pair<File, ReportExportFormat>?>(null) }
+
+    val selectedYearMonth = remember(selectedYear, selectedMonth) {
+        String.format(Locale.US, "%04d-%02d", selectedYear, selectedMonth)
+    }
 
     val createDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -131,7 +145,7 @@ fun HistoryScreen(
 
     val todayIso = FormatUtils.getTodayDateIso()
 
-    val filteredDeposits = remember(allDeposits, filterType, searchQuery, selectedStallId, todayIso) {
+    val filteredDeposits = remember(allDeposits, filterType, searchQuery, selectedStallId, todayIso, selectedYearMonth) {
         allDeposits.filter { dep ->
             val matchSearch = searchQuery.isBlank() ||
                     dep.deposit.stallName.contains(searchQuery, ignoreCase = true) ||
@@ -141,7 +155,7 @@ fun HistoryScreen(
                 HistoryFilter.ALL -> true
                 HistoryFilter.TODAY -> dep.deposit.date == todayIso
                 HistoryFilter.WEEK -> dep.deposit.date >= FormatUtils.shiftDays(todayIso, -7)
-                HistoryFilter.MONTH -> dep.deposit.date.take(7) == todayIso.take(7)
+                HistoryFilter.MONTH -> dep.deposit.date.take(7) == selectedYearMonth
             }
 
             val matchStall = selectedStallId == null || dep.deposit.stallId == selectedStallId
@@ -150,13 +164,13 @@ fun HistoryScreen(
         }
     }
 
-    val filteredExpenses = remember(allExpenses, filterType, todayIso) {
+    val filteredExpenses = remember(allExpenses, filterType, todayIso, selectedYearMonth) {
         allExpenses.filter { exp ->
             when (filterType) {
                 HistoryFilter.ALL -> true
                 HistoryFilter.TODAY -> exp.date == todayIso
                 HistoryFilter.WEEK -> exp.date >= FormatUtils.shiftDays(todayIso, -7)
-                HistoryFilter.MONTH -> exp.date.take(7) == todayIso.take(7)
+                HistoryFilter.MONTH -> exp.date.take(7) == selectedYearMonth
             }
         }
     }
@@ -177,17 +191,31 @@ fun HistoryScreen(
         )
     }
 
+    val monthYearDisplay = remember(selectedYear, selectedMonth, isEnglish) {
+        val c = Calendar.getInstance().apply {
+            set(Calendar.YEAR, selectedYear)
+            set(Calendar.MONTH, (selectedMonth - 1).coerceIn(0, 11))
+            set(Calendar.DAY_OF_MONTH, 1)
+        }
+        val locale = if (isEnglish) Locale.ENGLISH else Locale("id", "ID")
+        SimpleDateFormat("MMM yyyy", locale).format(c.time)
+    }
+
     val periodLabel = when (filterType) {
         HistoryFilter.ALL -> strings.filterSemua
         HistoryFilter.TODAY -> strings.filterHariIni
         HistoryFilter.WEEK -> strings.filterMingguIni
-        HistoryFilter.MONTH -> strings.filterBulanIni
+        HistoryFilter.MONTH -> monthYearDisplay
     }
     val stallFilterLabel = selectedStallId?.let { id ->
         allStalls.find { it.id == id }?.name
     } ?: strings.semuaLapak
 
-    fun handleExport(format: ReportExportFormat, shareDirectly: Boolean) {
+    fun handleExport(
+        format: ReportExportFormat,
+        shareDirectly: Boolean,
+        alsoSaveDownloads: Boolean = false
+    ) {
         try {
             val file = ReportExportHelper.generateReportFile(
                 context = context,
@@ -201,6 +229,9 @@ fun HistoryScreen(
                 strings = strings,
                 isEnglish = isEnglish
             )
+            if (alsoSaveDownloads && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ReportExportHelper.saveReportToMediaStoreQPlus(context, file, format)
+            }
             if (shareDirectly) {
                 showExportDialog = false
                 ReportExportHelper.shareReportFile(
@@ -298,8 +329,9 @@ fun HistoryScreen(
                 }
             }
 
-            // Row 2: Date Filter Pills
+            // Row 2: Date Filter Pills (Semua, Hari Ini, 7 Hari Terakhir, Ikon Kalender Pilih Bulan & Tahun)
             Row(
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -331,13 +363,45 @@ fun HistoryScreen(
                     onClick = { filterType = HistoryFilter.WEEK }
                 )
                 ModernFilterPill(
-                    label = strings.filterBulanIni,
+                    label = if (filterType == HistoryFilter.MONTH) monthYearDisplay else if (isEnglish) "Month & Year" else "Pilih Bulan",
                     selected = filterType == HistoryFilter.MONTH,
                     icon = ModernIcons.Calendar,
                     activeContainerColor = MaterialTheme.colorScheme.secondary,
                     activeContentColor = MaterialTheme.colorScheme.onSecondary,
-                    onClick = { filterType = HistoryFilter.MONTH }
+                    onClick = {
+                        filterType = HistoryFilter.MONTH
+                        showMonthYearPicker = true
+                    },
+                    modifier = Modifier.testTag("filter_month_year")
                 )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (filterType == HistoryFilter.MONTH) MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                        )
+                        .border(
+                            1.dp,
+                            if (filterType == HistoryFilter.MONTH) MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
+                            else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                            RoundedCornerShape(12.dp)
+                        )
+                        .clickable {
+                            filterType = HistoryFilter.MONTH
+                            showMonthYearPicker = true
+                        }
+                        .testTag("filter_calendar_picker_button")
+                ) {
+                    Icon(
+                        imageVector = ModernIcons.Calendar,
+                        contentDescription = if (isEnglish) "Pick Month & Year" else "Pilih Bulan & Tahun",
+                        tint = if (filterType == HistoryFilter.MONTH) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
 
@@ -494,6 +558,80 @@ fun HistoryScreen(
                     }
                 }
 
+                // Direct 1-Tap Action Row: Cetak PDF (A4) & Ekspor Excel (.xlsx) wired to Period Filter
+                item {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Button(
+                            onClick = {
+                                handleExport(
+                                    format = ReportExportFormat.PDF,
+                                    shareDirectly = true,
+                                    alsoSaveDownloads = true
+                                )
+                            },
+                            shape = RoundedCornerShape(13.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFDC2626),
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .testTag("report_quick_pdf_button")
+                        ) {
+                            Icon(
+                                imageVector = ModernIcons.FileText,
+                                contentDescription = if (isEnglish) "Print PDF" else "Cetak PDF",
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isEnglish) "Print PDF (A4)" else "Cetak PDF",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+
+                        Button(
+                            onClick = {
+                                handleExport(
+                                    format = ReportExportFormat.XLSX,
+                                    shareDirectly = true,
+                                    alsoSaveDownloads = true
+                                )
+                            },
+                            shape = RoundedCornerShape(13.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = StatusGreen,
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .testTag("report_quick_xlsx_button")
+                        ) {
+                            Icon(
+                                imageVector = ModernIcons.FileSpreadsheet,
+                                contentDescription = if (isEnglish) "Export Excel" else "Ekspor Excel",
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (isEnglish) "Export Excel" else "Ekspor Excel",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
                 // Quick Promo Poster Generator Button inside Laporan Usaha
                 item {
                     val extended = LocalExtendedColors.current
@@ -551,7 +689,79 @@ fun HistoryScreen(
                     }
                 }
 
-                // Summary Numbers Grid (Harmonious Soft Emerald Semantic Tokens)
+                // Summary Numbers Grid (Zero-truncation StatCards: Omzet Kotor, Komisi Lapak, Tagihan, Diterima, Modal HPP, Pengeluaran)
+                item {
+                    val extended = LocalExtendedColors.current
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatCard(
+                            title = if (isEnglish) "Gross Sales" else "Omzet Kotor",
+                            value = FormatUtils.formatRupiah(reportSummary.totalGrossConsumerRevenue),
+                            icon = ModernIcons.Coins,
+                            iconTint = extended.incomeContent,
+                            iconContainerColor = extended.incomeContainer,
+                            compact = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        StatCard(
+                            title = if (isEnglish) "Stall Commission" else "Komisi Lapak",
+                            value = FormatUtils.formatRupiah(reportSummary.totalCommission),
+                            icon = ModernIcons.Store,
+                            iconTint = extended.warningContent,
+                            iconContainerColor = extended.warningContainer,
+                            compact = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                item {
+                    val extended = LocalExtendedColors.current
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatCard(
+                            title = if (isEnglish) "Deposit Bill" else "Total Tagihan",
+                            value = FormatUtils.formatRupiah(reportSummary.totalRevenue),
+                            icon = ModernIcons.ReceiptText,
+                            iconTint = extended.incomeContent,
+                            iconContainerColor = extended.incomeContainer,
+                            compact = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        StatCard(
+                            title = strings.totalUangDiterima,
+                            value = FormatUtils.formatRupiah(reportSummary.totalCashReceived),
+                            icon = ModernIcons.Wallet,
+                            iconTint = extended.infoContent,
+                            iconContainerColor = extended.infoContainer,
+                            compact = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                item {
+                    val extended = LocalExtendedColors.current
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatCard(
+                            title = if (isEnglish) "COGS Capital" else "Modal HPP",
+                            value = FormatUtils.formatRupiah(reportSummary.totalCogs),
+                            icon = ModernIcons.PackageBox,
+                            iconTint = extended.infoContent,
+                            iconContainerColor = extended.infoContainer,
+                            compact = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        StatCard(
+                            title = strings.totalPengeluaranLabel,
+                            value = FormatUtils.formatRupiah(reportSummary.totalExpenses),
+                            icon = ModernIcons.WalletCards,
+                            iconTint = extended.expenseContent,
+                            iconContainerColor = extended.expenseContainer,
+                            compact = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
                 item {
                     val extended = LocalExtendedColors.current
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -580,30 +790,6 @@ fun HistoryScreen(
                     val extended = LocalExtendedColors.current
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatCard(
-                            title = strings.totalOmzet,
-                            value = FormatUtils.formatRupiah(reportSummary.totalRevenue),
-                            icon = ModernIcons.Coins,
-                            iconTint = extended.incomeContent,
-                            iconContainerColor = extended.incomeContainer,
-                            compact = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        StatCard(
-                            title = strings.totalUangDiterima,
-                            value = FormatUtils.formatRupiah(reportSummary.totalCashReceived),
-                            icon = ModernIcons.Wallet,
-                            iconTint = extended.infoContent,
-                            iconContainerColor = extended.infoContainer,
-                            compact = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-
-                item {
-                    val extended = LocalExtendedColors.current
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatCard(
                             title = strings.sisaPiutang,
                             value = FormatUtils.formatRupiah(reportSummary.totalReceivable),
                             icon = ModernIcons.SalesOutline,
@@ -616,30 +802,6 @@ fun HistoryScreen(
                             title = if (isEnglish) "Damaged / Return" else "Rusak / Retur",
                             value = "${reportSummary.totalDamaged} ${strings.itemUnit}",
                             icon = ModernIcons.AlertTriangle,
-                            iconTint = extended.expenseContent,
-                            iconContainerColor = extended.expenseContainer,
-                            compact = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-
-                item {
-                    val extended = LocalExtendedColors.current
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatCard(
-                            title = strings.hppTerjualLabel,
-                            value = FormatUtils.formatRupiah(reportSummary.totalCogs),
-                            icon = ModernIcons.PackageBox,
-                            iconTint = extended.infoContent,
-                            iconContainerColor = extended.infoContainer,
-                            compact = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        StatCard(
-                            title = strings.totalPengeluaranLabel,
-                            value = FormatUtils.formatRupiah(reportSummary.totalExpenses),
-                            icon = ModernIcons.ReceiptText,
                             iconTint = extended.expenseContent,
                             iconContainerColor = extended.expenseContainer,
                             compact = true,
@@ -731,13 +893,14 @@ fun HistoryScreen(
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Medium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            maxLines = 2,
+                                            softWrap = true,
+                                            overflow = TextOverflow.Clip
                                         )
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = FormatUtils.formatRupiah(reportSummary.grossProfit),
-                                            fontSize = 12.sp,
+                                            fontSize = 11.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = extended.incomeContent,
                                             maxLines = 1,
@@ -758,13 +921,14 @@ fun HistoryScreen(
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Medium,
                                             color = extended.warningContent,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            maxLines = 2,
+                                            softWrap = true,
+                                            overflow = TextOverflow.Clip
                                         )
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = FormatUtils.formatRupiah(reportSummary.totalOperationalExpense),
-                                            fontSize = 12.sp,
+                                            fontSize = 11.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = extended.warningContent,
                                             maxLines = 1,
@@ -785,13 +949,14 @@ fun HistoryScreen(
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Medium,
                                             color = extended.expenseContent,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            maxLines = 2,
+                                            softWrap = true,
+                                            overflow = TextOverflow.Clip
                                         )
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = FormatUtils.formatRupiah(reportSummary.totalCapitalExpense),
-                                            fontSize = 12.sp,
+                                            fontSize = 11.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = extended.expenseContent,
                                             maxLines = 1,
@@ -1094,6 +1259,134 @@ fun HistoryScreen(
             }
         )
     }
+
+    if (showMonthYearPicker) {
+        MonthYearPickerDialog(
+            initialYear = selectedYear,
+            initialMonth = selectedMonth,
+            isEnglish = isEnglish,
+            strings = strings,
+            onDismiss = { showMonthYearPicker = false },
+            onApply = { year, month ->
+                selectedYear = year
+                selectedMonth = month
+                filterType = HistoryFilter.MONTH
+                showMonthYearPicker = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun MonthYearPickerDialog(
+    initialYear: Int,
+    initialMonth: Int,
+    isEnglish: Boolean,
+    strings: AppStrings,
+    onDismiss: () -> Unit,
+    onApply: (year: Int, month: Int) -> Unit
+) {
+    var pickedYear by remember(initialYear) { mutableIntStateOf(initialYear) }
+    var pickedMonth by remember(initialMonth) { mutableIntStateOf(initialMonth) }
+    val monthNames = remember(isEnglish) {
+        if (isEnglish) {
+            listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+        } else {
+            listOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = if (isEnglish) "Select Month & Year" else "Pilih Bulan & Tahun",
+                fontWeight = FontWeight.Bold,
+                fontSize = 17.sp
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Year selector row
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    IconButton(onClick = { pickedYear -= 1 }) {
+                        Icon(ModernIcons.ChevronLeft, contentDescription = "Previous year")
+                    }
+                    Text(
+                        text = pickedYear.toString(),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    IconButton(onClick = { pickedYear += 1 }) {
+                        Icon(ModernIcons.ChevronRight, contentDescription = "Next year")
+                    }
+                }
+
+                // 3x4 Month Grid
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (row in 0 until 4) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            for (col in 0 until 3) {
+                                val monthNum = row * 3 + col + 1
+                                val selected = pickedMonth == monthNum
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                                        )
+                                        .border(
+                                            1.dp,
+                                            if (selected) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
+                                            RoundedCornerShape(10.dp)
+                                        )
+                                        .clickable { pickedMonth = monthNum }
+                                        .testTag("month_picker_$monthNum")
+                                ) {
+                                    Text(
+                                        text = monthNames[monthNum - 1],
+                                        fontSize = 12.5.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onApply(pickedYear, pickedMonth) },
+                modifier = Modifier.testTag("month_picker_apply_button")
+            ) {
+                Text(if (isEnglish) "Apply" else "Terapkan")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(strings.batal)
+            }
+        }
+    )
 }
 
 @Composable

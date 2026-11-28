@@ -48,9 +48,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.entity.MenuItemEntity
 import com.example.data.local.entity.StallEntity
+import com.example.data.local.entity.StallMenuPriceEntity
+import com.example.model.AppLanguage
+import com.example.model.AppStrings
 import com.example.model.TranslationHelper
+import com.example.ui.components.CompactRupiahInput
 import com.example.ui.components.ModernIcons
 import com.example.ui.components.ModernPrimaryFab
 import com.example.ui.components.PastelIconContainer
@@ -60,6 +70,8 @@ import com.example.ui.components.neumorphicSurface
 import com.example.ui.theme.StatusGreen
 import com.example.ui.viewmodel.MainViewModel
 import com.example.ui.viewmodel.ScreenDestination
+import com.example.util.FormatUtils
+import com.example.util.PricingUtils
 
 @Composable
 fun StallScreen(
@@ -69,10 +81,14 @@ fun StallScreen(
     val context = LocalContext.current
     val language by viewModel.language.collectAsStateWithLifecycle()
     val strings = TranslationHelper.get(language)
+    val isEnglish = language == AppLanguage.ENGLISH
     val stalls by viewModel.allStalls.collectAsStateWithLifecycle()
+    val activeMenus by viewModel.activeMenuItems.collectAsStateWithLifecycle()
+    val allPrices by viewModel.allStallPrices.collectAsStateWithLifecycle()
 
     var showAddEditDialog by remember { mutableStateOf(false) }
     var editingStall by remember { mutableStateOf<StallEntity?>(null) }
+    var detailStall by remember { mutableStateOf<StallEntity?>(null) }
     var stallToDelete by remember { mutableStateOf<StallEntity?>(null) }
     var showTrialLimitAlert by remember { mutableStateOf(false) }
 
@@ -154,6 +170,7 @@ fun StallScreen(
             } else {
                 items(stalls, key = { "stall_${it.id}" }) { stall ->
                     Card(
+                        onClick = { detailStall = stall },
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
                         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -185,12 +202,30 @@ fun StallScreen(
                                         fontSize = 17.sp,
                                         color = if (stall.isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
                                     )
+                                    if (stall.phone.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = "WA: ${stall.phone}",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = StatusGreen
+                                        )
+                                    }
                                     if (stall.address.isNotBlank()) {
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = "📍 ${stall.address}",
                                             fontSize = 13.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    if (stall.commissionPerItem > 0) {
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = "Komisi: ${FormatUtils.formatRupiah(stall.commissionPerItem)}/item",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                     }
                                     if (stall.notes.isNotBlank()) {
@@ -261,11 +296,26 @@ fun StallScreen(
                                     )
                                 }
 
-                                // Right: Soft Edit & Delete buttons
+                                // Right: Detail & Harga, Edit, Delete buttons
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
+                                    OutlinedButton(
+                                        onClick = { detailStall = stall },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                        modifier = Modifier
+                                            .height(36.dp)
+                                            .testTag("stall_detail_button_${stall.id}")
+                                    ) {
+                                        Text(
+                                            text = if (isEnglish) "Prices" else "Harga",
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+
                                     SoftEditButton(
                                         onClick = {
                                             editingStall = stall
@@ -293,20 +343,56 @@ fun StallScreen(
         AddEditStallDialog(
             stall = editingStall,
             strings = strings,
+            isEnglish = isEnglish,
             onDismiss = { showAddEditDialog = false },
-            onSave = { name, address, notes ->
+            onSave = { name, address, phone, notes ->
                 if (editingStall != null) {
                     viewModel.updateStall(
                         editingStall!!.copy(
                             name = name,
                             address = address,
+                            phone = phone,
                             notes = notes
                         )
                     )
                 } else {
-                    viewModel.addStall(name, address, notes)
+                    viewModel.addStall(name = name, address = address, phone = phone, notes = notes)
                 }
                 showAddEditDialog = false
+            }
+        )
+    }
+
+    // Detail Lapak & Edit Komisi/Harga Khusus Dialog
+    detailStall?.let { selected ->
+        val freshStall = stalls.find { it.id == selected.id } ?: selected
+        StallDetailCommissionDialog(
+            stall = freshStall,
+            activeMenus = activeMenus,
+            allPrices = allPrices,
+            strings = strings,
+            isEnglish = isEnglish,
+            onDismiss = { detailStall = null },
+            onSaveStallInfoAndCommission = { newPhone, newComm ->
+                if (newPhone != freshStall.phone) {
+                    viewModel.updateStall(freshStall.copy(phone = newPhone, commissionPerItem = newComm))
+                }
+                viewModel.updateStallCommission(freshStall.copy(phone = newPhone), newComm)
+            },
+            onSaveCustomCommission = { menuId, customComm, resolvedPrice ->
+                viewModel.setStallProductCommission(
+                    stallId = freshStall.id,
+                    menuId = menuId,
+                    customCommission = customComm,
+                    resolvedDepositPrice = resolvedPrice
+                )
+            },
+            onAddProduct = { menu ->
+                val resolved = PricingUtils.resolve(menu, freshStall, null)
+                viewModel.setStallPrice(freshStall.id, menu.id, resolved.depositPrice)
+            },
+            onRemoveProduct = { menuId ->
+                viewModel.removeStallProduct(freshStall.id, menuId)
             }
         )
     }
@@ -392,12 +478,14 @@ fun StallScreen(
 @Composable
 fun AddEditStallDialog(
     stall: StallEntity?,
-    strings: com.example.model.AppStrings,
+    strings: AppStrings,
+    isEnglish: Boolean = false,
     onDismiss: () -> Unit,
-    onSave: (name: String, address: String, notes: String) -> Unit
+    onSave: (name: String, address: String, phone: String, notes: String) -> Unit
 ) {
     var name by remember { mutableStateOf(stall?.name ?: "") }
     var address by remember { mutableStateOf(stall?.address ?: "") }
+    var phone by remember { mutableStateOf(stall?.phone ?: "") }
     var notes by remember { mutableStateOf(stall?.notes ?: "") }
 
     AlertDialog(
@@ -412,6 +500,16 @@ fun AddEditStallDialog(
                     placeholder = { Text(strings.contohLapakHint) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth().testTag("dialog_stall_name_input")
+                )
+
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it },
+                    label = { Text(if (isEnglish) "WhatsApp Number (Optional)" else "No. WhatsApp Lapak (Opsional)") },
+                    placeholder = { Text("08123456789") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("dialog_stall_phone_input")
                 )
 
                 OutlinedTextField(
@@ -436,7 +534,7 @@ fun AddEditStallDialog(
             Button(
                 onClick = {
                     if (name.isNotBlank()) {
-                        onSave(name.trim(), address.trim(), notes.trim())
+                        onSave(name.trim(), address.trim(), phone.trim(), notes.trim())
                     }
                 },
                 modifier = Modifier.testTag("dialog_stall_save_button")
@@ -447,6 +545,170 @@ fun AddEditStallDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(strings.batal)
+            }
+        }
+    )
+}
+
+@Composable
+fun StallDetailCommissionDialog(
+    stall: StallEntity,
+    activeMenus: List<MenuItemEntity>,
+    allPrices: List<StallMenuPriceEntity>,
+    strings: AppStrings,
+    isEnglish: Boolean,
+    onDismiss: () -> Unit,
+    onSaveStallInfoAndCommission: (phone: String, commissionPerItem: Double) -> Unit,
+    onSaveCustomCommission: (menuId: Long, customCommission: Double?, resolvedDepositPrice: Double) -> Unit,
+    onAddProduct: (MenuItemEntity) -> Unit,
+    onRemoveProduct: (menuId: Long) -> Unit
+) {
+    var phoneText by remember(stall.id, stall.phone) { mutableStateOf(stall.phone) }
+    var commissionDigits by remember(stall.id, stall.commissionPerItem) {
+        mutableStateOf(if (stall.commissionPerItem > 0) stall.commissionPerItem.toLong().toString() else "")
+    }
+    val previewComm = commissionDigits.toDoubleOrNull() ?: 0.0
+    val previewStall = remember(stall, previewComm) { stall.copy(commissionPerItem = previewComm) }
+    val stallPrices = remember(allPrices, stall.id) { allPrices.filter { it.stallId == stall.id } }
+    val assignedIds = remember(stallPrices) { stallPrices.map { it.menuId }.toSet() }
+    val assignedMenus = remember(activeMenus, assignedIds) { activeMenus.filter { it.id in assignedIds } }
+    val unassignedMenus = remember(activeMenus, assignedIds) { activeMenus.filter { it.id !in assignedIds } }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column {
+                Text(
+                    text = stall.name,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (isEnglish) "Stall Detail & Custom Pricing" else "Detail Lapak, WA & Komisi Khusus",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = phoneText,
+                    onValueChange = { phoneText = it },
+                    label = { Text(if (isEnglish) "WhatsApp Number" else "No. WhatsApp Lapak") },
+                    placeholder = { Text("08123456789") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("detail_stall_phone_input")
+                )
+
+                Text(
+                    text = if (isEnglish) "Default Stall Commission (Rp / item)" else "Komisi Default Lapak (Rp / item)",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    CompactRupiahInput(
+                        digits = commissionDigits,
+                        onDigitsChange = { commissionDigits = it },
+                        placeholder = "0",
+                        height = 46.dp,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("detail_stall_commission_input")
+                    )
+                    Button(
+                        onClick = {
+                            onSaveStallInfoAndCommission(phoneText.trim(), previewComm.coerceAtLeast(0.0))
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .height(46.dp)
+                            .testTag("detail_stall_save_commission_btn")
+                    ) {
+                        Text(strings.simpan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                Text(
+                    text = if (isEnglish) "Products & Custom Commission" else "Produk & Komisi Khusus di Lapak Ini",
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+
+                if (assignedMenus.isEmpty()) {
+                    Text(
+                        text = strings.belumAdaProdukDiLapak,
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    assignedMenus.forEach { menu ->
+                        val spEntry = stallPrices.find { it.menuId == menu.id }
+                        ProductCommissionRowInStall(
+                            menu = menu,
+                            stall = previewStall,
+                            stallPrice = spEntry,
+                            strings = strings,
+                            isEnglish = isEnglish,
+                            onSaveCustomCommission = { customComm, resolvedDep ->
+                                onSaveCustomCommission(menu.id, customComm, resolvedDep)
+                            },
+                            onRemove = { onRemoveProduct(menu.id) }
+                        )
+                    }
+                }
+
+                if (unassignedMenus.isNotEmpty()) {
+                    Text(
+                        text = if (isEnglish) "Add product to this stall:" else "Tambah produk ke lapak ini:",
+                        fontSize = 11.5.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    unassignedMenus.forEach { m ->
+                        val preview = PricingUtils.resolve(m, previewStall, null)
+                        OutlinedButton(
+                            onClick = { onAddProduct(m) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(ModernIcons.Plus, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "${m.name} (Hak ${FormatUtils.formatRupiah(preview.depositPrice)})",
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (phoneText.trim() != stall.phone || previewComm != stall.commissionPerItem) {
+                        onSaveStallInfoAndCommission(phoneText.trim(), previewComm.coerceAtLeast(0.0))
+                    }
+                    onDismiss()
+                },
+                modifier = Modifier.testTag("detail_stall_done_btn")
+            ) {
+                Text(strings.selesai)
             }
         }
     )

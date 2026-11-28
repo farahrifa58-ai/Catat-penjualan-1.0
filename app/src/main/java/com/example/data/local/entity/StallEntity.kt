@@ -9,6 +9,7 @@ data class StallEntity(
     val id: Long = 0,
     val name: String,
     val address: String = "",
+    val phone: String = "",
     val notes: String = "",
     val photoUri: String? = null, // Path atau URI foto lapak
     val commissionPerItem: Double = 0.0, // Potongan komisi lapak (Rp / item)

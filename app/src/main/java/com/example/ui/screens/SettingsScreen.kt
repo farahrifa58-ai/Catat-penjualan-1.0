@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -44,6 +45,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -86,6 +88,7 @@ import com.example.ui.components.BusinessProfileEditDialog
 import com.example.ui.components.ModernIcons
 import com.example.ui.components.neumorphicSurface
 import com.example.ui.theme.StatusAmber
+import com.example.ui.theme.StatusBlue
 import com.example.ui.theme.StatusGreen
 import com.example.ui.theme.StatusRed
 import com.example.ui.viewmodel.MainViewModel
@@ -118,6 +121,9 @@ fun SettingsScreen(
     val strings = TranslationHelper.get(currentLang)
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val lastBackupTime by viewModel.lastBackupTime.collectAsStateWithLifecycle()
+    val lastSyncTime by viewModel.lastSyncTime.collectAsStateWithLifecycle()
+    val hasPendingSync by viewModel.hasPendingSync.collectAsStateWithLifecycle()
+    val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
     val businessProfile by viewModel.businessProfile.collectAsStateWithLifecycle()
     val allExpenses by viewModel.allExpenses.collectAsStateWithLifecycle()
 
@@ -173,10 +179,36 @@ fun SettingsScreen(
     val isDarkTheme = themeMode == AppThemeMode.DARK
     val cardBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.22f)
     val dateLocale = if (isEnglish) Locale.ENGLISH else Locale("id", "ID")
-    val backupTimeSummary = if (lastBackupTime > 0) {
+    val syncTimeFormatted = remember(lastSyncTime) {
+        if (lastSyncTime > 0L) SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(lastSyncTime)) else null
+    }
+    val cloudSyncStatusText = when {
+        isSyncing -> if (isEnglish) "Syncing to cloud..." else "Menyinkronkan ke cloud..."
+        hasPendingSync && syncTimeFormatted != null -> if (isEnglish) {
+            "Last synced: $syncTimeFormatted • Offline queue"
+        } else {
+            "Terakhir tersinkronisasi: $syncTimeFormatted • Antrean offline"
+        }
+        hasPendingSync -> if (isEnglish) {
+            "Offline changes queued for sync"
+        } else {
+            "Antrean offline menunggu koneksi internet"
+        }
+        syncTimeFormatted != null -> if (isEnglish) {
+            "Last synced: $syncTimeFormatted"
+        } else {
+            "Terakhir tersinkronisasi: $syncTimeFormatted"
+        }
+        else -> if (isEnglish) {
+            "Auto-backup active (real-time & every 1h)"
+        } else {
+            "Auto-backup aktif (real-time & tiap 1 jam)"
+        }
+    }
+    val backupTimeSummary = if (lastBackupTime > 0 && syncTimeFormatted == null) {
         "${strings.terakhirBackupPrefix} ${SimpleDateFormat("dd MMM yyyy, HH:mm", dateLocale).format(Date(lastBackupTime))}"
     } else {
-        strings.belumPernahDicadangkan
+        cloudSyncStatusText
     }
     val currentThemeName = if (isDarkTheme) strings.temaGelapSingkat else strings.temaTerangSingkat
     val themeLanguageSummary = "$currentThemeName • ${currentLang.displayName}"
@@ -369,7 +401,13 @@ fun SettingsScreen(
                 icon = Icons.Outlined.CloudUpload,
                 title = strings.backupDanPemulihan,
                 subtitle = backupTimeSummary,
-                subtitleColor = if (lastBackupTime > 0) StatusGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                subtitleHighlight = lastSyncTime > 0L || hasPendingSync || isSyncing,
+                subtitleColor = when {
+                    isSyncing -> StatusBlue
+                    hasPendingSync -> StatusAmber
+                    lastSyncTime > 0L || lastBackupTime > 0L -> StatusGreen
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
                 borderColor = cardBorderColor,
                 testTag = "settings_backup_restore_card",
                 onClick = { showBackupRestoreDialog = true }
@@ -493,6 +531,82 @@ fun SettingsScreen(
                         }
                     }
 
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.14f))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.CloudDone,
+                                contentDescription = cloudSyncStatusText,
+                                tint = when {
+                                    isSyncing -> StatusBlue
+                                    hasPendingSync -> StatusAmber
+                                    lastSyncTime > 0L -> StatusGreen
+                                    else -> MaterialTheme.colorScheme.primary
+                                },
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = cloudSyncStatusText,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = when {
+                                        isSyncing -> StatusBlue
+                                        hasPendingSync -> StatusAmber
+                                        lastSyncTime > 0L -> StatusGreen
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    },
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (isEnglish) "Auto-sync real-time & every 1 hour" else "Sinkronisasi real-time & tiap 1 jam",
+                                    fontSize = 10.5.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        OutlinedButton(
+                            onClick = { viewModel.syncNow(showToast = true) },
+                            enabled = !isSyncing,
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                            modifier = Modifier
+                                .height(36.dp)
+                                .testTag("settings_sync_now_button")
+                        ) {
+                            if (isSyncing) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.Sync,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = if (isEnglish) "Sync" else "Sinkron",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
                     OutlinedButton(
                         onClick = { showSignOutConfirmDialog = true },
                         shape = RoundedCornerShape(12.dp),
@@ -575,7 +689,12 @@ fun SettingsScreen(
             strings = strings,
             isEnglish = isEnglish,
             lastBackupTime = lastBackupTime,
+            cloudSyncStatusText = cloudSyncStatusText,
+            hasCloudSynced = lastSyncTime > 0L,
+            hasPendingSync = hasPendingSync,
+            isSyncing = isSyncing,
             isDarkTheme = isDarkTheme,
+            onSyncCloudNow = { viewModel.syncNow(showToast = true) },
             onBackupToDrive = {
                 val fileName = "CatatJualan_Backup_${FormatUtils.getTodayDateIso()}.json"
                 createDocumentLauncher.launch(fileName)
@@ -1046,7 +1165,12 @@ private fun BackupRestoreDialog(
     strings: AppStrings,
     isEnglish: Boolean,
     lastBackupTime: Long,
+    cloudSyncStatusText: String,
+    hasCloudSynced: Boolean,
+    hasPendingSync: Boolean,
+    isSyncing: Boolean,
     isDarkTheme: Boolean,
+    onSyncCloudNow: () -> Unit,
     onBackupToDrive: () -> Unit,
     onRestoreData: () -> Unit,
     onShareBackup: () -> Unit,
@@ -1139,33 +1263,75 @@ private fun BackupRestoreDialog(
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp, vertical = 16.dp)
                     ) {
-                        // Indikator Terakhir Backup
+                        // Indikator Auto-Sync Cloud
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = if (lastBackupTime > 0) StatusGreen.copy(alpha = 0.10f) else unselectedOptionBg,
+                            color = when {
+                                isSyncing -> StatusBlue.copy(alpha = 0.12f)
+                                hasPendingSync -> StatusAmber.copy(alpha = 0.12f)
+                                hasCloudSynced -> StatusGreen.copy(alpha = 0.10f)
+                                else -> unselectedOptionBg
+                            },
                             shadowElevation = 0.dp,
                             tonalElevation = 0.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.CloudDone,
-                                    contentDescription = null,
-                                    tint = if (lastBackupTime > 0) StatusGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.CloudDone,
+                                        contentDescription = null,
+                                        tint = when {
+                                            isSyncing -> StatusBlue
+                                            hasPendingSync -> StatusAmber
+                                            hasCloudSynced -> StatusGreen
+                                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column {
+                                        Text(
+                                            text = cloudSyncStatusText,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = when {
+                                                isSyncing -> StatusBlue
+                                                hasPendingSync -> StatusAmber
+                                                hasCloudSynced -> StatusGreen
+                                                else -> MaterialTheme.colorScheme.onSurface
+                                            },
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${strings.terakhirBackupPrefix} $backupTimeStr",
+                                            fontSize = 10.5.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "${strings.terakhirBackupPrefix} $backupTimeStr",
-                                    fontSize = 12.sp,
-                                    fontWeight = if (lastBackupTime > 0) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (lastBackupTime > 0) StatusGreen else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                TextButton(
+                                    onClick = onSyncCloudNow,
+                                    enabled = !isSyncing,
+                                    modifier = Modifier.testTag("btn_sync_cloud_now")
+                                ) {
+                                    Text(
+                                        text = if (isEnglish) "Sync" else "Sinkron",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
 

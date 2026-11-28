@@ -82,7 +82,12 @@ fun Modifier.neumorphicSurface(
     val isDark = LocalIsDarkTheme.current
     val extended = LocalExtendedColors.current
     val fill = containerColor ?: MaterialTheme.colorScheme.surface
-    val borderColor = accentBorderColor ?: extended.cardBorder
+    val borderColor = if (accentBorderColor != null) {
+        if (isDark) accentBorderColor.copy(alpha = maxOf(accentBorderColor.alpha, 0.52f))
+        else accentBorderColor
+    } else {
+        extended.cardBorder
+    }
     val shadowColor = if (isDark) NeuShadowDark else NeuShadowLight
 
     this.drawBehind {
@@ -92,7 +97,7 @@ fun Modifier.neumorphicSurface(
         if (!pressed && elevationScale > 0f) {
             val offsetY = (2.dp.toPx()) * elevationScale
             drawRoundRect(
-                color = shadowColor.copy(alpha = if (isDark) 0.45f else 0.50f),
+                color = shadowColor.copy(alpha = if (isDark) 0.55f else 0.50f),
                 topLeft = Offset(0f, offsetY),
                 size = Size(size.width, size.height),
                 cornerRadius = cr
@@ -107,13 +112,13 @@ fun Modifier.neumorphicSurface(
             cornerRadius = cr
         )
 
-        // Subtle crisp border
+        // Subtle crisp 1dp border (high legibility on all brightness levels in Dark Mode)
         drawRoundRect(
             color = borderColor,
             topLeft = Offset.Zero,
             size = size,
             cornerRadius = cr,
-            style = Stroke(width = if (accentBorderColor != null) 1.3.dp.toPx() else 1.dp.toPx())
+            style = Stroke(width = if (accentBorderColor != null) 1.25.dp.toPx() else 1.dp.toPx())
         )
     }
 }

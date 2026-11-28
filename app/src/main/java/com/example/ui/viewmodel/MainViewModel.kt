@@ -6,6 +6,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import com.example.data.local.AppDatabase
 import com.example.data.local.entity.DepositEntity
 import com.example.data.local.entity.DepositItemEntity
 import com.example.data.local.entity.ExpenseCategory
@@ -26,8 +32,12 @@ import com.example.util.AppConfig
 import com.example.util.FormatUtils
 import com.example.util.OperationType
 import com.example.util.handleFirestoreError
+import com.example.worker.AutoBackupWorker
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +51,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.concurrent.TimeUnit
 
 enum class ScreenDestination {
     SPLASH,
@@ -69,6 +80,11 @@ class MainViewModel(
     val language: StateFlow<AppLanguage> = preferences.language
     val themeMode: StateFlow<AppThemeMode> = preferences.themeMode
     val lastBackupTime: StateFlow<Long> = preferences.lastBackupTime
+    val lastSyncTime: StateFlow<Long> = preferences.lastSyncTime
+    val hasPendingSync: StateFlow<Boolean> = preferences.hasPendingSync
+
+    private val _isSyncing = MutableStateFlow(false)
+    val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
 
     private val _currentScreen = MutableStateFlow(ScreenDestination.BERANDA)
     val currentScreen: StateFlow<ScreenDestination> = _currentScreen.asStateFlow()
@@ -165,6 +181,7 @@ class MainViewModel(
 
     init {
         checkTrialStatus()
+        scheduleHourlyAutoBackup()
         viewModelScope.launch {
             val shouldCheckUpgrade = !preferences.hasAppliedCustomStallTemplateV2(userId)
             repository.ensureInitialSampleDataSeeded(
@@ -173,6 +190,54 @@ class MainViewModel(
                     preferences.markCustomStallTemplateV2Applied(userId)
                 }
             )
+            // Automatically restore all cloud collections into local Room on login / startup
+            _isSyncing.value = true
+            try {
+                repository.restoreCloudToRoom()
+            } finally {
+                _isSyncing.value = false
+            }
+        }
+    }
+
+    fun scheduleHourlyAutoBackup() {
+        try {
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+            val workRequest = PeriodicWorkRequestBuilder<AutoBackupWorker>(
+                1L, TimeUnit.HOURS
+            )
+                .setConstraints(constraints)
+                .build()
+            WorkManager.getInstance(appContext).enqueueUniquePeriodicWork(
+                AutoBackupWorker.UNIQUE_WORK_NAME,
+                ExistingPeriodicWorkPolicy.KEEP,
+                workRequest
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    fun syncNow(showToast: Boolean = true) {
+        if (_isSyncing.value) return
+        viewModelScope.launch {
+            _isSyncing.value = true
+            try {
+                repository.forceSyncNow()
+                    .onSuccess {
+                        if (showToast) {
+                            _userMessage.emit("Sinkronisasi cloud berhasil")
+                        }
+                    }
+                    .onFailure { err ->
+                        if (showToast) {
+                            _userMessage.emit(err.message ?: "Sinkronisasi tertunda (mode offline)")
+                        }
+                    }
+            } finally {
+                _isSyncing.value = false
+            }
         }
     }
 
@@ -247,6 +312,7 @@ class MainViewModel(
     fun addStall(
         name: String,
         address: String = "",
+        phone: String = "",
         notes: String = "",
         photoUri: String? = null,
         commissionPerItem: Double = 0.0,
@@ -264,6 +330,7 @@ class MainViewModel(
             val stall = StallEntity(
                 name = name.trim(),
                 address = address.trim(),
+                phone = phone.trim(),
                 notes = notes.trim(),
                 photoUri = photoUri,
                 commissionPerItem = safeCommission,
@@ -629,6 +696,68 @@ class MainViewModel(
         }
     }
 
+    fun getLatestDepositForStall(stallId: Long?, stallName: String): DepositWithDetails? {
+        return allDeposits.value
+            .filter { dep ->
+                !dep.deposit.isHoliday &&
+                    dep.items.isNotEmpty() &&
+                    ((stallId != null && dep.deposit.stallId == stallId) ||
+                        dep.deposit.stallName.equals(stallName.trim(), ignoreCase = true))
+            }
+            .sortedWith(compareByDescending<DepositWithDetails> { it.deposit.date }.thenByDescending { it.deposit.createdAt })
+            .firstOrNull()
+    }
+
+    fun settleStallUnpaidDeposits(
+        stallId: Long?,
+        stallName: String,
+        amount: Double,
+        date: String,
+        method: String,
+        notes: String = "Pelunasan tagihan lapak",
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            if (amount <= 0.0) return@launch
+            val unpaidDeposits = allDeposits.value
+                .filter { dep ->
+                    !dep.deposit.isHoliday &&
+                        dep.remainingBill > 0.0 &&
+                        ((stallId != null && dep.deposit.stallId == stallId) ||
+                            dep.deposit.stallName.equals(stallName.trim(), ignoreCase = true))
+                }
+                .sortedWith(compareBy<DepositWithDetails> { it.deposit.date }.thenBy { it.deposit.createdAt })
+
+            if (unpaidDeposits.isEmpty()) return@launch
+
+            var remainingToApply = amount
+            var recordedCount = 0
+            for (dep in unpaidDeposits) {
+                if (remainingToApply <= 0.0) break
+                val payAmount = minOf(remainingToApply, dep.remainingBill)
+                if (payAmount > 0.0) {
+                    val payment = PaymentEntity(
+                        depositId = dep.deposit.id,
+                        amountPaid = payAmount,
+                        paymentDate = date,
+                        paymentMethod = method,
+                        notes = notes.trim()
+                    )
+                    repository.addPayment(payment).onSuccess {
+                        recordedCount++
+                    }
+                    remainingToApply -= payAmount
+                }
+            }
+            if (recordedCount > 0) {
+                _userMessage.emit("Pembayaran $stallName (${FormatUtils.formatRupiah(amount - remainingToApply)}) tersimpan")
+                onSuccess()
+            } else {
+                _userMessage.emit("Gagal menyimpan pelunasan tagihan")
+            }
+        }
+    }
+
     // === Menu Catalog Operations ===
     fun addMenuItem(name: String, price: Double, unit: String) {
         addMenuItemFull(name, 0.0, unit, price, null, emptyMap())
@@ -812,11 +941,19 @@ class MainViewModel(
         fun provideFactory(context: Context, userId: String): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val appCtx = context.applicationContext
+                val dbScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                val dao = AppDatabase.getDatabase(appCtx, dbScope).appDao()
+                val prefs = UserPreferences.getInstance(appCtx)
                 MainViewModel(
                     appContext = appCtx,
                     userId = userId,
-                    repository = FirestoreAppRepository(appCtx, userId),
-                    preferences = UserPreferences.getInstance(appCtx)
+                    repository = FirestoreAppRepository(
+                        context = appCtx,
+                        userId = userId,
+                        appDao = dao,
+                        preferences = prefs
+                    ),
+                    preferences = prefs
                 )
             }
         }

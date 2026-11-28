@@ -85,6 +85,7 @@ object PricingUtils {
         val stallName = deposit.deposit.stallName.ifBlank { if (isEnglish) "Partner Stall" else "Lapak Mitra" }
         val dateDisplay = FormatUtils.formatDateDisplay(deposit.deposit.date, isEnglish)
         val totalCommission = deposit.items.sumOf { it.totalCommission }
+        val totalConsumer = deposit.items.sumOf { it.subtotalConsumerRevenue }
         val paymentLabel = when (deposit.paymentStatus) {
             PaymentStatus.PAID_IN_FULL -> if (isEnglish) "PAID IN FULL" else "LUNAS"
             PaymentStatus.PARTIALLY_PAID -> if (isEnglish) {
@@ -96,46 +97,87 @@ object PricingUtils {
         }
 
         return buildString {
-            appendLine("*NOTA REKAP TITIP JUAL*")
+            appendLine(if (isEnglish) "*CONSIGNMENT SETTLEMENT NOTE*" else "*NOTA REKAP TITIP JUAL*")
             appendLine("*$businessName*")
-            appendLine("Lapak: $stallName")
-            appendLine("Tanggal: $dateDisplay")
+            appendLine("${if (isEnglish) "Stall" else "Lapak"}: $stallName")
+            appendLine("${if (isEnglish) "Date" else "Tanggal"}: $dateDisplay")
             appendLine("----------------------------")
             deposit.items.forEachIndexed { idx, item ->
-                val consumer = if (item.consumerPriceSnapshot > 0.0) {
-                    item.consumerPriceSnapshot
-                } else {
-                    item.priceSnapshot + item.commissionSnapshot
-                }
+                val consumer = item.effectiveConsumerUnitPrice
                 appendLine("${idx + 1}. *${item.menuName}*")
-                appendLine("   Dikirim: ${item.quantitySent} | Sisa: ${item.remainingQty} | Terjual: ${item.quantitySold} ${item.unit}")
-                if (item.commissionSnapshot > 0.0) {
-                    appendLine("   Jual: ${FormatUtils.formatRupiah(consumer)} | Komisi: ${FormatUtils.formatRupiah(item.commissionSnapshot)} | Setor: ${FormatUtils.formatRupiah(item.priceSnapshot)}")
+                if (isEnglish) {
+                    appendLine("   Initial: ${item.quantitySent} | Sold: ${item.quantitySold} | Leftover/Return: ${item.remainingQty} ${item.unit}")
+                    if (item.commissionSnapshot > 0.0) {
+                        appendLine("   Sell: ${FormatUtils.formatRupiah(consumer)} | Comm: ${FormatUtils.formatRupiah(item.commissionSnapshot)} | Net: ${FormatUtils.formatRupiah(item.priceSnapshot)}")
+                    } else {
+                        appendLine("   Deposit Price: ${FormatUtils.formatRupiah(item.priceSnapshot)} / ${item.unit}")
+                    }
+                    appendLine("   Subtotal Deposit: *${FormatUtils.formatRupiah(item.subtotalBill)}*")
                 } else {
-                    appendLine("   Harga Setor: ${FormatUtils.formatRupiah(item.priceSnapshot)} / ${item.unit}")
+                    appendLine("   Titipan Awal: ${item.quantitySent} | Terjual: ${item.quantitySold} | Sisa/Retur: ${item.remainingQty} ${item.unit}")
+                    if (item.commissionSnapshot > 0.0) {
+                        appendLine("   Harga Jual: ${FormatUtils.formatRupiah(consumer)} | Komisi Lapak: ${FormatUtils.formatRupiah(item.commissionSnapshot)} | Harga Setor: ${FormatUtils.formatRupiah(item.priceSnapshot)}")
+                    } else {
+                        appendLine("   Harga Setor: ${FormatUtils.formatRupiah(item.priceSnapshot)} / ${item.unit}")
+                    }
+                    appendLine("   Subtotal Setoran: *${FormatUtils.formatRupiah(item.subtotalBill)}*")
                 }
-                appendLine("   Subtotal: *${FormatUtils.formatRupiah(item.subtotalBill)}*")
             }
             appendLine("----------------------------")
-            appendLine("Total Dikirim: ${deposit.totalSent}")
-            appendLine("Total Terjual: ${deposit.totalSold} | Sisa: ${deposit.totalRemaining}")
-            if (totalCommission > 0.0) {
-                appendLine("Total Komisi Lapak: ${FormatUtils.formatRupiah(totalCommission)}")
+            if (isEnglish) {
+                appendLine("Initial Stock: ${deposit.totalSent} | Sold: ${deposit.totalSold} | Leftover/Return: ${deposit.totalRemaining}")
+                if (totalCommission > 0.0) {
+                    appendLine("Gross Sales: ${FormatUtils.formatRupiah(totalConsumer)}")
+                    appendLine("Stall Commission Deduction: -${FormatUtils.formatRupiah(totalCommission)}")
+                }
+                appendLine("*Total Deposit Due: ${FormatUtils.formatRupiah(deposit.totalBill)}*")
+                appendLine("Paid: ${FormatUtils.formatRupiah(deposit.totalPaid)} | Balance: ${FormatUtils.formatRupiah(deposit.remainingBill)}")
+                appendLine("Status: *$paymentLabel*")
+                appendLine("")
+                append("Thank you for your partnership!")
+            } else {
+                appendLine("Titipan Awal: ${deposit.totalSent} | Terjual: ${deposit.totalSold} | Sisa/Retur: ${deposit.totalRemaining}")
+                if (totalCommission > 0.0) {
+                    appendLine("Omzet Jual Konsumen: ${FormatUtils.formatRupiah(totalConsumer)}")
+                    appendLine("Potongan Komisi Lapak: -${FormatUtils.formatRupiah(totalCommission)}")
+                }
+                appendLine("*Total Uang Setoran: ${FormatUtils.formatRupiah(deposit.totalBill)}*")
+                appendLine("Sudah Dibayar: ${FormatUtils.formatRupiah(deposit.totalPaid)} | Sisa Tagihan: ${FormatUtils.formatRupiah(deposit.remainingBill)}")
+                appendLine("Status Bayar: *$paymentLabel*")
+                appendLine("")
+                append("Terima kasih atas kerja samanya!")
             }
-            appendLine("*Total Tagihan Setoran: ${FormatUtils.formatRupiah(deposit.totalBill)}*")
-            appendLine("Status Bayar: *$paymentLabel*")
-            appendLine("")
-            append("Terima kasih atas kerja samanya!")
         }
     }
 
     /**
-     * Opens WhatsApp directly with pre-filled recap message, falling back to Android Share sheet.
+     * Normalizes an Indonesian or international phone number into WhatsApp wa.me digits (e.g., 62812...).
      */
-    fun shareViaWhatsApp(context: Context, message: String) {
+    fun normalizeWhatsAppPhone(rawPhone: String?): String? {
+        if (rawPhone.isNullOrBlank()) return null
+        val digits = rawPhone.filter { it.isDigit() }
+        if (digits.length < 8) return null
+        return when {
+            digits.startsWith("0") -> "62${digits.drop(1)}"
+            digits.startsWith("62") -> digits
+            else -> digits
+        }
+    }
+
+    /**
+     * Opens WhatsApp directly to the stall's WA number (if provided) with pre-filled recap message,
+     * falling back to generic wa.me or Android Share sheet.
+     */
+    fun shareViaWhatsApp(context: Context, message: String, phone: String? = null) {
         try {
             val encoded = URLEncoder.encode(message, "UTF-8")
-            val waIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/?text=$encoded")).apply {
+            val normalizedPhone = normalizeWhatsAppPhone(phone)
+            val url = if (normalizedPhone != null) {
+                "https://wa.me/$normalizedPhone?text=$encoded"
+            } else {
+                "https://wa.me/?text=$encoded"
+            }
+            val waIntent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(waIntent)

@@ -52,7 +52,7 @@ val GreenSurfaceDark = Color(0xFF16201C)              // Dark Slate Emerald card
 val GreenOnSurfaceDark = Color(0xFFF1F5F9)            // Primary/Title text
 val GreenSurfaceVariantDark = Color(0xFF1E2B26)       // Secondary surface / inactive filter
 val GreenOnSurfaceVariantDark = Color(0xFF94A3B8)     // Secondary/Body slate text
-val GreenOutlineDark = Color(0xFF24332D)              // Subtle dark emerald card border
+val GreenOutlineDark = Color(0xFF3E5C50)              // Crisp 1dp soft-contrast dark emerald card border
 
 // Top App Bar dedicated tokens
 val TopBarLightBg = Color(0xFF15654B)
@@ -84,7 +84,7 @@ val WarningIconDark = Color(0xFFFCD34D)
 // Soft Elevation / Border Tokens
 val NeuHighlightLight = Color(0xFFFFFFFF)
 val NeuShadowLight = Color(0xFFDCE5E0)
-val NeuHighlightDark = Color(0xFF24332D)
+val NeuHighlightDark = Color(0xFF3E5C50)
 val NeuShadowDark = Color(0xFF080D0B)
 
 // Legacy semantic constants kept harmonious across existing screens

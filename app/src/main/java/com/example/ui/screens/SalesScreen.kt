@@ -488,11 +488,11 @@ fun SalesScreen(
                                                 .background(StatusGreen)
                                                 .clickable {
                                                     val msg = PricingUtils.buildWhatsAppRecapText(
-                                                        businessName = businessProfile.name,
+                                                        businessName = businessProfile.displayName,
                                                         deposit = latestDep,
                                                         isEnglish = isEnglish
                                                     )
-                                                    PricingUtils.shareViaWhatsApp(context, msg)
+                                                    PricingUtils.shareViaWhatsApp(context, msg, stall.phone)
                                                 }
                                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                                                 .testTag("sales_wa_recap_${stall.id}")
@@ -1242,11 +1242,11 @@ fun SalesScreen(
                             OutlinedButton(
                                 onClick = {
                                     val msg = PricingUtils.buildWhatsAppRecapText(
-                                        businessName = businessProfile.name,
+                                        businessName = businessProfile.displayName,
                                         deposit = activeDeposit,
                                         isEnglish = isEnglish
                                     )
-                                    PricingUtils.shareViaWhatsApp(context, msg)
+                                    PricingUtils.shareViaWhatsApp(context, msg, openedStall?.phone)
                                 },
                                 shape = RoundedCornerShape(14.dp),
                                 border = BorderStroke(1.2.dp, StatusGreen),
@@ -1325,12 +1325,13 @@ fun SalesScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        val targetStallPhone = (allStalls.find { it.id == savedDep.deposit.stallId } ?: openedStall)?.phone
                         val msg = PricingUtils.buildWhatsAppRecapText(
-                            businessName = businessProfile.name,
+                            businessName = businessProfile.displayName,
                             deposit = savedDep,
                             isEnglish = isEnglish
                         )
-                        PricingUtils.shareViaWhatsApp(context, msg)
+                        PricingUtils.shareViaWhatsApp(context, msg, targetStallPhone)
                         savedDepositForReceipt = null
                         openedStallId = null
                         selectedDepositId = null

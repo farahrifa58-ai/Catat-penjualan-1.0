@@ -35,6 +35,8 @@ data class ReportSummary(
     val totalSold: Int,
     val totalRemaining: Int,
     val totalRevenue: Double,
+    val totalGrossConsumerRevenue: Double = totalRevenue,
+    val totalCommission: Double = 0.0,
     val totalCashReceived: Double,
     val totalReceivable: Double,
     val totalDamaged: Int,
@@ -63,6 +65,8 @@ data class ReportSummary(
             var sold = 0
             var remaining = 0
             var revenue = 0.0
+            var grossConsumer = 0.0
+            var totalComm = 0.0
             var cash = 0.0
             var damaged = 0
             var cogs = 0.0
@@ -97,6 +101,8 @@ data class ReportSummary(
                         sold += item.quantitySold
                         remaining += item.remainingQty
                         revenue += item.subtotalBill
+                        grossConsumer += item.subtotalConsumerRevenue
+                        totalComm += item.totalCommission
                         damaged += item.damagedQty
 
                         val unitHpp = (item.menuId?.let { menuById[it]?.hpp }
@@ -181,6 +187,8 @@ data class ReportSummary(
                 totalSold = sold,
                 totalRemaining = remaining,
                 totalRevenue = revenue,
+                totalGrossConsumerRevenue = grossConsumer,
+                totalCommission = totalComm,
                 totalCashReceived = cash,
                 totalReceivable = receivables,
                 totalDamaged = damaged,

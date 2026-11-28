@@ -125,6 +125,7 @@ fun MenuScreen(
     // Dialog states for Stall
     var showAddEditStallDialog by remember { mutableStateOf(false) }
     var editingStall by remember { mutableStateOf<StallEntity?>(null) }
+    var detailStall by remember { mutableStateOf<StallEntity?>(null) }
     var stallToDelete by remember { mutableStateOf<StallEntity?>(null) }
 
     // Dialog states for Info
@@ -698,6 +699,9 @@ fun MenuScreen(
                                 allPrices = allPrices,
                                 strings = strings,
                                 isEnglish = isEnglish,
+                                onOpenStallDetail = {
+                                    detailStall = stall
+                                },
                                 onEditStall = {
                                     editingStall = stall
                                     showAddEditStallDialog = true
@@ -863,6 +867,40 @@ fun MenuScreen(
         )
     }
 
+    // Dialog: Detail Lapak (Edit WA, Komisi Default, dan Komisi/Harga Khusus per Produk)
+    detailStall?.let { selected ->
+        val freshStall = stalls.find { it.id == selected.id } ?: selected
+        StallDetailCommissionDialog(
+            stall = freshStall,
+            activeMenus = activeMenus,
+            allPrices = allPrices,
+            strings = strings,
+            isEnglish = isEnglish,
+            onDismiss = { detailStall = null },
+            onSaveStallInfoAndCommission = { newPhone, newComm ->
+                if (newPhone != freshStall.phone) {
+                    viewModel.updateStall(freshStall.copy(phone = newPhone, commissionPerItem = newComm))
+                }
+                viewModel.updateStallCommission(freshStall.copy(phone = newPhone), newComm)
+            },
+            onSaveCustomCommission = { menuId, customComm, resolvedPrice ->
+                viewModel.setStallProductCommission(
+                    stallId = freshStall.id,
+                    menuId = menuId,
+                    customCommission = customComm,
+                    resolvedDepositPrice = resolvedPrice
+                )
+            },
+            onAddProduct = { menu ->
+                val resolved = PricingUtils.resolve(menu, freshStall, null)
+                viewModel.setStallPrice(freshStall.id, menu.id, resolved.depositPrice)
+            },
+            onRemoveProduct = { menuId ->
+                viewModel.removeStallProduct(freshStall.id, menuId)
+            }
+        )
+    }
+
     // Dialog: Add / Edit Lapak (With Potongan Komisi Lapak)
     if (showAddEditStallDialog) {
         AddEditStallFullDialog(
@@ -872,7 +910,7 @@ fun MenuScreen(
             strings = strings,
             isEnglish = isEnglish,
             onDismiss = { showAddEditStallDialog = false },
-            onSave = { name, address, notes, photoUri, commissionPerItem, selectedMenuIds, removedMenuIds ->
+            onSave = { name, address, phone, notes, photoUri, commissionPerItem, selectedMenuIds, removedMenuIds ->
                 val selectedPrices = selectedMenuIds.associateWith { menuId ->
                     val menu = activeMenus.find { it.id == menuId }
                     val existing = editingStall?.let { st ->
@@ -890,6 +928,7 @@ fun MenuScreen(
                         stall = editingStall!!.copy(
                             name = name,
                             address = address,
+                            phone = phone,
                             notes = notes,
                             photoUri = photoUri,
                             commissionPerItem = commissionPerItem
@@ -901,6 +940,7 @@ fun MenuScreen(
                     viewModel.addStall(
                         name = name,
                         address = address,
+                        phone = phone,
                         notes = notes,
                         photoUri = photoUri,
                         commissionPerItem = commissionPerItem,
@@ -1025,6 +1065,7 @@ fun StallWithMenuPricesCard(
     allPrices: List<StallMenuPriceEntity>,
     strings: AppStrings,
     isEnglish: Boolean,
+    onOpenStallDetail: () -> Unit = {},
     onEditStall: () -> Unit,
     onDeleteStall: () -> Unit,
     onToggleActive: () -> Unit,
@@ -1107,6 +1148,16 @@ fun StallWithMenuPricesCard(
                         overflow = TextOverflow.Ellipsis,
                         color = if (stall.isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline
                     )
+                    if (stall.phone.isNotBlank()) {
+                        Text(
+                            text = "WA: ${stall.phone}",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = StatusGreen
+                        )
+                    }
                     if (stall.address.isNotBlank()) {
                         Text(
                             text = stall.address,
@@ -1188,6 +1239,21 @@ fun StallWithMenuPricesCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    OutlinedButton(
+                        onClick = onOpenStallDetail,
+                        shape = RoundedCornerShape(9.dp),
+                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .height(36.dp)
+                            .testTag("btn_stall_detail_${stall.id}")
+                    ) {
+                        Text(
+                            text = if (isEnglish) "Detail" else "Detail",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
                     SoftEditButton(
                         size = 36.dp,
                         onClick = onEditStall,
@@ -1633,6 +1699,7 @@ fun AddEditStallFullDialog(
     onSave: (
         name: String,
         address: String,
+        phone: String,
         notes: String,
         photoUri: String?,
         commissionPerItem: Double,
@@ -1643,6 +1710,7 @@ fun AddEditStallFullDialog(
     val context = LocalContext.current
     var name by remember { mutableStateOf(stall?.name ?: "") }
     var address by remember { mutableStateOf(stall?.address ?: "") }
+    var phone by remember { mutableStateOf(stall?.phone ?: "") }
     var notes by remember { mutableStateOf(stall?.notes ?: "") }
     var stallPhotoUri by remember { mutableStateOf(stall?.photoUri) }
     var commissionDigits by remember {
@@ -1786,6 +1854,24 @@ fun AddEditStallFullDialog(
                         .testTag("dialog_stall_name_field")
                 )
 
+                // No. WhatsApp Lapak (Opsional — untuk Kirim Nota Otomatis)
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it },
+                    label = {
+                        Text(
+                            if (isEnglish) "Stall Owner WhatsApp (Optional)"
+                            else "No. WhatsApp Lapak (Opsional)"
+                        )
+                    },
+                    placeholder = { Text("08123456789") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dialog_stall_phone_field")
+                )
+
                 // Potongan Komisi Lapak (Rp / item)
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
@@ -1922,6 +2008,7 @@ fun AddEditStallFullDialog(
                         onSave(
                             name.trim(),
                             address.trim(),
+                            phone.trim(),
                             notes.trim(),
                             stallPhotoUri,
                             parsedCommission,

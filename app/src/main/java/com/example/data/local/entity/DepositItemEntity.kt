@@ -40,6 +40,12 @@ data class DepositItemEntity(
     val subtotalBill: Double
         get() = quantitySold * priceSnapshot
 
+    val effectiveConsumerUnitPrice: Double
+        get() = if (consumerPriceSnapshot > 0.0) consumerPriceSnapshot else (priceSnapshot + commissionSnapshot)
+
+    val subtotalConsumerRevenue: Double
+        get() = quantitySold * effectiveConsumerUnitPrice
+
     val totalCommission: Double
         get() = quantitySold * commissionSnapshot
 

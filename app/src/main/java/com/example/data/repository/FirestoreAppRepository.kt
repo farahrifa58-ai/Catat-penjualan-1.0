@@ -2,6 +2,8 @@ package com.example.data.repository
 
 import android.content.Context
 import com.example.R
+import com.example.data.local.AppDatabase
+import com.example.data.local.dao.AppDao
 import com.example.data.local.entity.DepositEntity
 import com.example.data.local.entity.DepositItemEntity
 import com.example.data.local.entity.ExpenseCategory
@@ -10,6 +12,7 @@ import com.example.data.local.entity.MenuItemEntity
 import com.example.data.local.entity.PaymentEntity
 import com.example.data.local.entity.StallEntity
 import com.example.data.local.entity.StallMenuPriceEntity
+import com.example.data.preferences.UserPreferences
 import com.example.model.BusinessProfile
 import com.example.model.DepositDoc
 import com.example.model.DepositItemDoc
@@ -20,25 +23,33 @@ import com.example.model.PaymentDoc
 import com.example.model.StallDoc
 import com.example.model.StallMenuPriceDoc
 import com.example.model.UserProfileDoc
-import com.example.util.ImageStorageHelper
 import com.example.util.OperationType
 import com.example.util.handleFirestoreError
+import com.google.android.gms.tasks.Task
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicLong
@@ -46,16 +57,30 @@ import java.util.concurrent.atomic.AtomicLong
 class FirestoreAppRepository(
     private val db: FirebaseFirestore,
     private val userId: String,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val auth: FirebaseAuth = Firebase.auth,
+    private val appDao: AppDao? = null,
+    private val preferences: UserPreferences? = null
 ) {
-    constructor(context: Context, userId: String) : this(
+    constructor(
+        context: Context,
+        userId: String,
+        appDao: AppDao = AppDatabase.getDatabase(
+            context.applicationContext,
+            CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        ).appDao(),
+        preferences: UserPreferences = UserPreferences.getInstance(context.applicationContext)
+    ) : this(
         db = FirebaseFirestore.getInstance(context.getString(R.string.firestore_database_id)),
         userId = userId,
-        auth = Firebase.auth
+        auth = Firebase.auth,
+        appDao = appDao,
+        preferences = preferences
     )
 
+    private val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val idCounter = AtomicLong(System.currentTimeMillis() * 100L)
     private val seedMutex = Mutex()
+    private val syncMutex = Mutex()
 
     private fun nextLocalId(): Long = idCounter.incrementAndGet().coerceAtLeast(1L)
 
@@ -76,6 +101,49 @@ class FirestoreAppRepository(
     private val paymentsCol get() = userDoc.collection("payments")
     private val expensesCol get() = userDoc.collection("expenses")
 
+    /**
+     * Queues a Firestore write safely for offline-first behavior.
+     * When online, awaits confirmation briefly (up to 1.8s) and records lastSyncTime.
+     * When offline or slow, marks pending sync and returns immediately while Firestore SDK
+     * persists & delivers the mutation automatically upon reconnection.
+     */
+    private suspend fun <T> awaitOfflineSafeWrite(task: Task<T>) {
+        preferences?.setHasPendingSync(true)
+        task.addOnSuccessListener {
+            preferences?.setHasPendingSync(false)
+            preferences?.setLastSyncTime(System.currentTimeMillis())
+        }
+        val completed = withTimeoutOrNull(1800L) {
+            task.await()
+            true
+        }
+        if (completed == true) {
+            preferences?.setHasPendingSync(false)
+            preferences?.setLastSyncTime(System.currentTimeMillis())
+        }
+    }
+
+    private suspend fun getQueryDocsOfflineSafe(query: Query): List<DocumentSnapshot> {
+        val serverOrDefault = withTimeoutOrNull(1800L) {
+            query.get().await().documents
+        }
+        if (serverOrDefault != null) return serverOrDefault
+        return try {
+            query.get(Source.CACHE).await().documents
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun markSnapshotSyncState(fromCache: Boolean, hasPendingWrites: Boolean) {
+        if (hasPendingWrites) {
+            preferences?.setHasPendingSync(true)
+        } else if (!fromCache) {
+            preferences?.setHasPendingSync(false)
+            preferences?.setLastSyncTime(System.currentTimeMillis())
+        }
+    }
+
     // === User Business Profile Flow ===
     val userProfile: Flow<UserProfileDoc?> = userDoc
         .snapshots()
@@ -91,15 +159,17 @@ class FirestoreAppRepository(
         return try {
             requireOwnerUid()
             val normalizedName = profile.name.trim().ifEmpty { BusinessProfile.DEFAULT_NAME }
-            userDoc.update(
-                mapOf(
-                    "businessName" to normalizedName,
-                    "tagline" to profile.tagline.trim(),
-                    "iconKey" to profile.iconKey,
-                    "colorKey" to profile.colorKey,
-                    "updatedAt" to FieldValue.serverTimestamp()
+            awaitOfflineSafeWrite(
+                userDoc.update(
+                    mapOf(
+                        "businessName" to normalizedName,
+                        "tagline" to profile.tagline.trim(),
+                        "iconKey" to profile.iconKey,
+                        "colorKey" to profile.colorKey,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+            )
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -113,9 +183,17 @@ class FirestoreAppRepository(
     val allStalls: Flow<List<StallEntity>> = stallsCol
         .snapshots()
         .map { snapshot ->
+            markSnapshotSyncState(snapshot.metadata.isFromCache, snapshot.metadata.hasPendingWrites())
             snapshot.documents
                 .mapNotNull { it.toObject(StallDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity() }
                 .sortedBy { it.name.lowercase() }
+        }
+        .onEach { list ->
+            repoScope.launch {
+                try {
+                    appDao?.replaceStallsMirror(list)
+                } catch (_: Exception) {}
+            }
         }
 
     val activeStalls: Flow<List<StallEntity>> = allStalls.map { list ->
@@ -128,18 +206,28 @@ class FirestoreAppRepository(
         val path = "users/$userId/stalls/$docId"
         return try {
             requireOwnerUid()
+            val localEntity = stall.copy(
+                id = newId,
+                name = stall.name.trim(),
+                address = stall.address.trim(),
+                phone = stall.phone.trim(),
+                notes = stall.notes.trim(),
+                commissionPerItem = stall.commissionPerItem.coerceAtLeast(0.0)
+            )
+            appDao?.insertStall(localEntity)
             val data = buildMap<String, Any> {
                 put("localId", newId)
-                put("name", stall.name.trim())
-                put("address", stall.address.trim())
-                put("notes", stall.notes.trim())
-                stall.photoUri?.takeIf { it.isNotBlank() }?.let { put("photoUri", it) }
-                put("commissionPerItem", stall.commissionPerItem.coerceAtLeast(0.0))
-                put("active", stall.isActive)
+                put("name", localEntity.name)
+                put("address", localEntity.address)
+                if (localEntity.phone.isNotBlank()) put("phone", localEntity.phone)
+                put("notes", localEntity.notes)
+                localEntity.photoUri?.takeIf { it.isNotBlank() }?.let { put("photoUri", it) }
+                put("commissionPerItem", localEntity.commissionPerItem)
+                put("active", localEntity.isActive)
                 put("createdAt", FieldValue.serverTimestamp())
                 put("updatedAt", FieldValue.serverTimestamp())
             }
-            stallsCol.document(docId).set(data).await()
+            awaitOfflineSafeWrite(stallsCol.document(docId).set(data))
             Result.success(newId)
         } catch (e: CancellationException) {
             throw e
@@ -154,20 +242,29 @@ class FirestoreAppRepository(
         val path = "users/$userId/stalls/$docId"
         return try {
             requireOwnerUid()
+            val cleanStall = stall.copy(
+                name = stall.name.trim(),
+                address = stall.address.trim(),
+                phone = stall.phone.trim(),
+                notes = stall.notes.trim(),
+                commissionPerItem = stall.commissionPerItem.coerceAtLeast(0.0)
+            )
+            appDao?.updateStall(cleanStall)
             val updates = mutableMapOf<String, Any>(
-                "name" to stall.name.trim(),
-                "address" to stall.address.trim(),
-                "notes" to stall.notes.trim(),
-                "commissionPerItem" to stall.commissionPerItem.coerceAtLeast(0.0),
-                "active" to stall.isActive,
+                "name" to cleanStall.name,
+                "address" to cleanStall.address,
+                "phone" to cleanStall.phone,
+                "notes" to cleanStall.notes,
+                "commissionPerItem" to cleanStall.commissionPerItem,
+                "active" to cleanStall.isActive,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            if (!stall.photoUri.isNullOrBlank()) {
-                updates["photoUri"] = stall.photoUri
+            if (!cleanStall.photoUri.isNullOrBlank()) {
+                updates["photoUri"] = cleanStall.photoUri
             } else {
                 updates["photoUri"] = FieldValue.delete()
             }
-            stallsCol.document(docId).update(updates).await()
+            awaitOfflineSafeWrite(stallsCol.document(docId).update(updates))
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -182,11 +279,13 @@ class FirestoreAppRepository(
         val path = "users/$userId/stalls/$docId"
         return try {
             requireOwnerUid()
-            val relatedPrices = pricesCol.whereEqualTo("stallId", id).get().await()
+            appDao?.deleteStallPricesByStallId(id)
+            appDao?.deleteStallById(id)
+            val relatedPrices = getQueryDocsOfflineSafe(pricesCol.whereEqualTo("stallId", id))
             val batch = db.batch()
             batch.delete(stallsCol.document(docId))
-            relatedPrices.documents.forEach { batch.delete(it.reference) }
-            batch.commit().await()
+            relatedPrices.forEach { batch.delete(it.reference) }
+            awaitOfflineSafeWrite(batch.commit())
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -200,8 +299,16 @@ class FirestoreAppRepository(
     val allStallPrices: Flow<List<StallMenuPriceEntity>> = pricesCol
         .snapshots()
         .map { snapshot ->
+            markSnapshotSyncState(snapshot.metadata.isFromCache, snapshot.metadata.hasPendingWrites())
             snapshot.documents.mapNotNull {
                 it.toObject(StallMenuPriceDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
+            }
+        }
+        .onEach { list ->
+            repoScope.launch {
+                try {
+                    appDao?.replaceStallPricesMirror(list)
+                } catch (_: Exception) {}
             }
         }
 
@@ -209,13 +316,23 @@ class FirestoreAppRepository(
         val docId = "sp_${stallId}_$menuId"
         val path = "users/$userId/stall_prices/$docId"
         return try {
-            val snap = pricesCol.document(docId).get().await()
-            if (snap.exists()) (snap.get("price") as? Number)?.toDouble() else null
+            val snap = withTimeoutOrNull(1200L) {
+                pricesCol.document(docId).get().await()
+            } ?: try {
+                pricesCol.document(docId).get(Source.CACHE).await()
+            } catch (_: Exception) {
+                null
+            }
+            if (snap != null && snap.exists()) {
+                (snap.get("price") as? Number)?.toDouble()
+            } else {
+                appDao?.getPriceForStallAndMenu(stallId, menuId)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.GET, path)
-            null
+            appDao?.getPriceForStallAndMenu(stallId, menuId)
         }
     }
 
@@ -231,10 +348,35 @@ class FirestoreAppRepository(
         return try {
             requireOwnerUid()
             val ref = pricesCol.document(docId)
-            val existing = ref.get().await()
-            if (existing.exists()) {
+            val localExisting = appDao?.getStallPriceEntity(stallId, menuId)
+            val cachedSnap = try {
+                ref.get(Source.CACHE).await()
+            } catch (_: Exception) {
+                null
+            }
+            val remoteSnap = if (cachedSnap != null && cachedSnap.exists()) {
+                cachedSnap
+            } else if (localExisting != null) {
+                null
+            } else {
+                withTimeoutOrNull(1200L) { ref.get().await() }
+            }
+            val exists = (remoteSnap?.exists() == true) || (localExisting != null)
+
+            if (exists) {
+                val safePrice = price.coerceAtLeast(0.0)
+                val resolvedComm = if (updateCustomCommission) customCommission?.coerceAtLeast(0.0) else localExisting?.customCommission
+                appDao?.insertOrUpdateStallPrice(
+                    StallMenuPriceEntity(
+                        id = localExisting?.id ?: 0L,
+                        stallId = stallId,
+                        menuId = menuId,
+                        price = safePrice,
+                        customCommission = resolvedComm
+                    )
+                )
                 val updates = mutableMapOf<String, Any>(
-                    "price" to price.coerceAtLeast(0.0),
+                    "price" to safePrice,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 if (updateCustomCommission) {
@@ -244,21 +386,31 @@ class FirestoreAppRepository(
                         updates["customCommission"] = FieldValue.delete()
                     }
                 }
-                ref.update(updates).await()
+                awaitOfflineSafeWrite(ref.update(updates))
             } else {
                 val localId = nextLocalId()
+                val safePrice = price.coerceAtLeast(0.0)
+                appDao?.insertOrUpdateStallPrice(
+                    StallMenuPriceEntity(
+                        id = localId,
+                        stallId = stallId,
+                        menuId = menuId,
+                        price = safePrice,
+                        customCommission = customCommission?.coerceAtLeast(0.0)
+                    )
+                )
                 val data = buildMap<String, Any> {
                     put("localId", localId)
                     put("stallId", stallId)
                     put("menuId", menuId)
-                    put("price", price.coerceAtLeast(0.0))
+                    put("price", safePrice)
                     if (customCommission != null) {
                         put("customCommission", customCommission.coerceAtLeast(0.0))
                     }
                     put("createdAt", FieldValue.serverTimestamp())
                     put("updatedAt", FieldValue.serverTimestamp())
                 }
-                ref.set(data).await()
+                awaitOfflineSafeWrite(ref.set(data))
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -274,7 +426,8 @@ class FirestoreAppRepository(
         val path = "users/$userId/stall_prices/$docId"
         return try {
             requireOwnerUid()
-            pricesCol.document(docId).delete().await()
+            appDao?.deleteStallPrice(stallId, menuId)
+            awaitOfflineSafeWrite(pricesCol.document(docId).delete())
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -288,9 +441,17 @@ class FirestoreAppRepository(
     val allMenuItems: Flow<List<MenuItemEntity>> = menusCol
         .snapshots()
         .map { snapshot ->
+            markSnapshotSyncState(snapshot.metadata.isFromCache, snapshot.metadata.hasPendingWrites())
             snapshot.documents
                 .mapNotNull { it.toObject(MenuItemDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity() }
                 .sortedBy { it.name.lowercase() }
+        }
+        .onEach { list ->
+            repoScope.launch {
+                try {
+                    appDao?.replaceMenuItemsMirror(list)
+                } catch (_: Exception) {}
+            }
         }
 
     val activeMenuItems: Flow<List<MenuItemEntity>> = allMenuItems.map { list ->
@@ -303,18 +464,26 @@ class FirestoreAppRepository(
         val path = "users/$userId/menus/$docId"
         return try {
             requireOwnerUid()
+            val clean = item.copy(
+                id = newId,
+                name = item.name.trim(),
+                hpp = item.hpp.coerceAtLeast(0.0),
+                price = item.price.coerceAtLeast(0.0),
+                unit = item.unit.trim().ifEmpty { "pcs" }
+            )
+            appDao?.insertMenuItem(clean)
             val data = buildMap<String, Any> {
                 put("localId", newId)
-                put("name", item.name.trim())
-                put("hpp", item.hpp.coerceAtLeast(0.0))
-                put("price", item.price.coerceAtLeast(0.0))
-                put("unit", item.unit.trim().ifEmpty { "pcs" })
-                item.photoUri?.takeIf { it.isNotBlank() }?.let { put("photoUri", it) }
-                put("active", item.isActive)
+                put("name", clean.name)
+                put("hpp", clean.hpp)
+                put("price", clean.price)
+                put("unit", clean.unit)
+                clean.photoUri?.takeIf { it.isNotBlank() }?.let { put("photoUri", it) }
+                put("active", clean.isActive)
                 put("createdAt", FieldValue.serverTimestamp())
                 put("updatedAt", FieldValue.serverTimestamp())
             }
-            menusCol.document(docId).set(data).await()
+            awaitOfflineSafeWrite(menusCol.document(docId).set(data))
             Result.success(newId)
         } catch (e: CancellationException) {
             throw e
@@ -329,20 +498,27 @@ class FirestoreAppRepository(
         val path = "users/$userId/menus/$docId"
         return try {
             requireOwnerUid()
+            val clean = item.copy(
+                name = item.name.trim(),
+                hpp = item.hpp.coerceAtLeast(0.0),
+                price = item.price.coerceAtLeast(0.0),
+                unit = item.unit.trim().ifEmpty { "pcs" }
+            )
+            appDao?.updateMenuItem(clean)
             val updates = mutableMapOf<String, Any>(
-                "name" to item.name.trim(),
-                "hpp" to item.hpp.coerceAtLeast(0.0),
-                "price" to item.price.coerceAtLeast(0.0),
-                "unit" to item.unit.trim().ifEmpty { "pcs" },
-                "active" to item.isActive,
+                "name" to clean.name,
+                "hpp" to clean.hpp,
+                "price" to clean.price,
+                "unit" to clean.unit,
+                "active" to clean.isActive,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            if (!item.photoUri.isNullOrBlank()) {
-                updates["photoUri"] = item.photoUri
+            if (!clean.photoUri.isNullOrBlank()) {
+                updates["photoUri"] = clean.photoUri
             } else {
                 updates["photoUri"] = FieldValue.delete()
             }
-            menusCol.document(docId).update(updates).await()
+            awaitOfflineSafeWrite(menusCol.document(docId).update(updates))
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -357,11 +533,13 @@ class FirestoreAppRepository(
         val path = "users/$userId/menus/$docId"
         return try {
             requireOwnerUid()
-            val relatedPrices = pricesCol.whereEqualTo("menuId", id).get().await()
+            appDao?.deleteStallPricesByMenuId(id)
+            appDao?.deleteMenuItemById(id)
+            val relatedPrices = getQueryDocsOfflineSafe(pricesCol.whereEqualTo("menuId", id))
             val batch = db.batch()
             batch.delete(menusCol.document(docId))
-            relatedPrices.documents.forEach { batch.delete(it.reference) }
-            batch.commit().await()
+            relatedPrices.forEach { batch.delete(it.reference) }
+            awaitOfflineSafeWrite(batch.commit())
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -375,24 +553,48 @@ class FirestoreAppRepository(
     private val rawDeposits: Flow<List<DepositEntity>> = depositsCol
         .snapshots()
         .map { snapshot ->
+            markSnapshotSyncState(snapshot.metadata.isFromCache, snapshot.metadata.hasPendingWrites())
             snapshot.documents.mapNotNull {
                 it.toObject(DepositDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
+            }
+        }
+        .onEach { list ->
+            repoScope.launch {
+                try {
+                    appDao?.replaceDepositsMirror(list)
+                } catch (_: Exception) {}
             }
         }
 
     private val rawDepositItems: Flow<List<DepositItemEntity>> = depositItemsCol
         .snapshots()
         .map { snapshot ->
+            markSnapshotSyncState(snapshot.metadata.isFromCache, snapshot.metadata.hasPendingWrites())
             snapshot.documents.mapNotNull {
                 it.toObject(DepositItemDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
+            }
+        }
+        .onEach { list ->
+            repoScope.launch {
+                try {
+                    appDao?.replaceDepositItemsMirror(list)
+                } catch (_: Exception) {}
             }
         }
 
     private val rawPayments: Flow<List<PaymentEntity>> = paymentsCol
         .snapshots()
         .map { snapshot ->
+            markSnapshotSyncState(snapshot.metadata.isFromCache, snapshot.metadata.hasPendingWrites())
             snapshot.documents.mapNotNull {
                 it.toObject(PaymentDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
+            }
+        }
+        .onEach { list ->
+            repoScope.launch {
+                try {
+                    appDao?.replacePaymentsMirror(list)
+                } catch (_: Exception) {}
             }
         }
 
@@ -417,28 +619,50 @@ class FirestoreAppRepository(
     suspend fun getDepositById(id: Long): DepositWithDetails? {
         val depPath = "users/$userId/deposits/dep_$id"
         return try {
-            val depSnap = depositsCol.document("dep_$id").get().await()
-            val deposit = depSnap.toObject(
+            val depSnap = withTimeoutOrNull(1500L) {
+                depositsCol.document("dep_$id").get().await()
+            } ?: try {
+                depositsCol.document("dep_$id").get(Source.CACHE).await()
+            } catch (_: Exception) {
+                null
+            }
+            val deposit = depSnap?.toObject(
                 DepositDoc::class.java,
                 DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
-            )?.toEntity() ?: return null
+            )?.toEntity()
 
-            val itemSnaps = depositItemsCol.whereEqualTo("depositId", id).get().await()
-            val items = itemSnaps.documents.mapNotNull {
-                it.toObject(DepositItemDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
-            }.sortedBy { it.id }
+            if (deposit != null) {
+                val itemSnaps = getQueryDocsOfflineSafe(depositItemsCol.whereEqualTo("depositId", id))
+                val items = itemSnaps.mapNotNull {
+                    it.toObject(DepositItemDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
+                }.sortedBy { it.id }
 
-            val paySnaps = paymentsCol.whereEqualTo("depositId", id).get().await()
-            val payments = paySnaps.documents.mapNotNull {
-                it.toObject(PaymentDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
-            }.sortedByDescending { it.createdAt }
+                val paySnaps = getQueryDocsOfflineSafe(paymentsCol.whereEqualTo("depositId", id))
+                val payments = paySnaps.mapNotNull {
+                    it.toObject(PaymentDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
+                }.sortedByDescending { it.createdAt }
 
-            DepositWithDetails(deposit = deposit, items = items, payments = payments)
+                DepositWithDetails(deposit = deposit, items = items, payments = payments)
+            } else {
+                appDao?.getDepositAggregateById(id)?.let { agg ->
+                    DepositWithDetails(
+                        deposit = agg.deposit,
+                        items = agg.items.sortedBy { it.id },
+                        payments = agg.payments.sortedByDescending { it.createdAt }
+                    )
+                }
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.GET, depPath)
-            null
+            appDao?.getDepositAggregateById(id)?.let { agg ->
+                DepositWithDetails(
+                    deposit = agg.deposit,
+                    items = agg.items.sortedBy { it.id },
+                    payments = agg.payments.sortedByDescending { it.createdAt }
+                )
+            }
         }
     }
 
@@ -451,46 +675,75 @@ class FirestoreAppRepository(
         val path = "users/$userId/deposits/$depDocId"
         return try {
             requireOwnerUid()
+            val cleanDeposit = deposit.copy(
+                id = depositId,
+                stallName = deposit.stallName.trim(),
+                date = deposit.date.trim(),
+                notes = deposit.notes.trim(),
+                createdAt = deposit.createdAt.coerceAtLeast(0L)
+            )
+            val materializedItems = items.map { item ->
+                val itemId = if (item.id > 0L) item.id else nextLocalId()
+                val safeSent = item.quantitySent.coerceAtLeast(0)
+                val safeSold = item.quantitySold.coerceIn(0, safeSent)
+                item.copy(
+                    id = itemId,
+                    depositId = depositId,
+                    menuName = item.menuName.trim(),
+                    unit = item.unit.trim().ifEmpty { "pcs" },
+                    priceSnapshot = item.priceSnapshot.coerceAtLeast(0.0),
+                    consumerPriceSnapshot = item.consumerPriceSnapshot.coerceAtLeast(0.0),
+                    commissionSnapshot = item.commissionSnapshot.coerceAtLeast(0.0),
+                    quantitySent = safeSent,
+                    quantitySold = safeSold,
+                    damagedQty = item.damagedQty.coerceAtLeast(0),
+                    resaleableQty = item.resaleableQty.coerceAtLeast(0),
+                    selfConsumedQty = item.selfConsumedQty.coerceAtLeast(0)
+                )
+            }
+
+            appDao?.insertDeposit(cleanDeposit)
+            if (materializedItems.isNotEmpty()) {
+                appDao?.insertDepositItems(materializedItems)
+            }
+
             val batch = db.batch()
             val depData = buildMap<String, Any> {
                 put("localId", depositId)
-                deposit.stallId?.takeIf { it > 0L }?.let { put("stallId", it) }
-                put("stallName", deposit.stallName.trim())
-                put("date", deposit.date.trim())
-                put("notes", deposit.notes.trim())
-                put("holiday", deposit.isHoliday)
-                put("createdAtMillis", deposit.createdAt.coerceAtLeast(0L))
+                cleanDeposit.stallId?.takeIf { it > 0L }?.let { put("stallId", it) }
+                put("stallName", cleanDeposit.stallName)
+                put("date", cleanDeposit.date)
+                put("notes", cleanDeposit.notes)
+                put("holiday", cleanDeposit.isHoliday)
+                put("createdAtMillis", cleanDeposit.createdAt)
                 put("createdAt", FieldValue.serverTimestamp())
                 put("updatedAt", FieldValue.serverTimestamp())
             }
             batch.set(depositsCol.document(depDocId), depData)
 
-            items.forEach { item ->
-                val itemId = if (item.id > 0L) item.id else nextLocalId()
-                val itemDocId = "item_$itemId"
-                val safeSent = item.quantitySent.coerceAtLeast(0)
-                val safeSold = item.quantitySold.coerceIn(0, safeSent)
+            materializedItems.forEach { item ->
+                val itemDocId = "item_${item.id}"
                 val itemData = buildMap<String, Any> {
-                    put("localId", itemId)
+                    put("localId", item.id)
                     put("depositId", depositId)
                     item.menuId?.takeIf { it > 0L }?.let { put("menuId", it) }
-                    put("menuName", item.menuName.trim())
-                    put("unit", item.unit.trim().ifEmpty { "pcs" })
-                    put("priceSnapshot", item.priceSnapshot.coerceAtLeast(0.0))
-                    put("consumerPriceSnapshot", item.consumerPriceSnapshot.coerceAtLeast(0.0))
-                    put("commissionSnapshot", item.commissionSnapshot.coerceAtLeast(0.0))
-                    put("quantitySent", safeSent)
-                    put("quantitySold", safeSold)
+                    put("menuName", item.menuName)
+                    put("unit", item.unit)
+                    put("priceSnapshot", item.priceSnapshot)
+                    put("consumerPriceSnapshot", item.consumerPriceSnapshot)
+                    put("commissionSnapshot", item.commissionSnapshot)
+                    put("quantitySent", item.quantitySent)
+                    put("quantitySold", item.quantitySold)
                     put("recordedSale", item.hasRecordedSale)
-                    put("damagedQty", item.damagedQty.coerceAtLeast(0))
-                    put("resaleableQty", item.resaleableQty.coerceAtLeast(0))
-                    put("selfConsumedQty", item.selfConsumedQty.coerceAtLeast(0))
+                    put("damagedQty", item.damagedQty)
+                    put("resaleableQty", item.resaleableQty)
+                    put("selfConsumedQty", item.selfConsumedQty)
                     put("createdAt", FieldValue.serverTimestamp())
                     put("updatedAt", FieldValue.serverTimestamp())
                 }
                 batch.set(depositItemsCol.document(itemDocId), itemData)
             }
-            batch.commit().await()
+            awaitOfflineSafeWrite(batch.commit())
             Result.success(depositId)
         } catch (e: CancellationException) {
             throw e
@@ -504,23 +757,34 @@ class FirestoreAppRepository(
         val path = "users/$userId/deposit_items"
         return try {
             requireOwnerUid()
-            val batch = db.batch()
-            items.forEach { item ->
+            val safeItems = items.map { item ->
                 val safeSent = item.quantitySent.coerceAtLeast(0)
                 val safeSold = item.quantitySold.coerceIn(0, safeSent)
+                item.copy(
+                    quantitySent = safeSent,
+                    quantitySold = safeSold,
+                    damagedQty = item.damagedQty.coerceAtLeast(0),
+                    resaleableQty = item.resaleableQty.coerceAtLeast(0),
+                    selfConsumedQty = item.selfConsumedQty.coerceAtLeast(0)
+                )
+            }
+            appDao?.updateDepositItems(safeItems)
+
+            val batch = db.batch()
+            safeItems.forEach { item ->
                 batch.update(
                     depositItemsCol.document("item_${item.id}"),
                     mapOf(
-                        "quantitySold" to safeSold,
+                        "quantitySold" to item.quantitySold,
                         "recordedSale" to item.hasRecordedSale,
-                        "damagedQty" to item.damagedQty.coerceAtLeast(0),
-                        "resaleableQty" to item.resaleableQty.coerceAtLeast(0),
-                        "selfConsumedQty" to item.selfConsumedQty.coerceAtLeast(0),
+                        "damagedQty" to item.damagedQty,
+                        "resaleableQty" to item.resaleableQty,
+                        "selfConsumedQty" to item.selfConsumedQty,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 )
             }
-            batch.commit().await()
+            awaitOfflineSafeWrite(batch.commit())
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -536,18 +800,27 @@ class FirestoreAppRepository(
         val path = "users/$userId/payments/$docId"
         return try {
             requireOwnerUid()
+            val cleanPayment = payment.copy(
+                id = payId,
+                amountPaid = payment.amountPaid.coerceAtLeast(0.0),
+                paymentDate = payment.paymentDate.trim(),
+                paymentMethod = payment.paymentMethod.trim().ifEmpty { "Tunai" },
+                notes = payment.notes.trim(),
+                createdAt = payment.createdAt.coerceAtLeast(0L)
+            )
+            appDao?.insertPayment(cleanPayment)
             val data = mapOf(
                 "localId" to payId,
-                "depositId" to payment.depositId,
-                "amountPaid" to payment.amountPaid.coerceAtLeast(0.0),
-                "paymentDate" to payment.paymentDate.trim(),
-                "paymentMethod" to payment.paymentMethod.trim().ifEmpty { "Tunai" },
-                "notes" to payment.notes.trim(),
-                "createdAtMillis" to payment.createdAt.coerceAtLeast(0L),
+                "depositId" to cleanPayment.depositId,
+                "amountPaid" to cleanPayment.amountPaid,
+                "paymentDate" to cleanPayment.paymentDate,
+                "paymentMethod" to cleanPayment.paymentMethod,
+                "notes" to cleanPayment.notes,
+                "createdAtMillis" to cleanPayment.createdAt,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            paymentsCol.document(docId).set(data).await()
+            awaitOfflineSafeWrite(paymentsCol.document(docId).set(data))
             Result.success(payId)
         } catch (e: CancellationException) {
             throw e
@@ -561,13 +834,17 @@ class FirestoreAppRepository(
         val path = "users/$userId/deposits/dep_$depositId"
         return try {
             requireOwnerUid()
-            val relatedItems = depositItemsCol.whereEqualTo("depositId", depositId).get().await()
-            val relatedPayments = paymentsCol.whereEqualTo("depositId", depositId).get().await()
+            appDao?.deletePaymentsByDepositId(depositId)
+            appDao?.deleteDepositItemsByDepositId(depositId)
+            appDao?.deleteDepositById(depositId)
+
+            val relatedItems = getQueryDocsOfflineSafe(depositItemsCol.whereEqualTo("depositId", depositId))
+            val relatedPayments = getQueryDocsOfflineSafe(paymentsCol.whereEqualTo("depositId", depositId))
             val batch = db.batch()
             batch.delete(depositsCol.document("dep_$depositId"))
-            relatedItems.documents.forEach { batch.delete(it.reference) }
-            relatedPayments.documents.forEach { batch.delete(it.reference) }
-            batch.commit().await()
+            relatedItems.forEach { batch.delete(it.reference) }
+            relatedPayments.forEach { batch.delete(it.reference) }
+            awaitOfflineSafeWrite(batch.commit())
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -581,7 +858,8 @@ class FirestoreAppRepository(
         val path = "users/$userId/payments/pay_$paymentId"
         return try {
             requireOwnerUid()
-            paymentsCol.document("pay_$paymentId").delete().await()
+            appDao?.deletePaymentById(paymentId)
+            awaitOfflineSafeWrite(paymentsCol.document("pay_$paymentId").delete())
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -595,9 +873,17 @@ class FirestoreAppRepository(
     val allExpenses: Flow<List<ExpenseEntity>> = expensesCol
         .snapshots()
         .map { snapshot ->
+            markSnapshotSyncState(snapshot.metadata.isFromCache, snapshot.metadata.hasPendingWrites())
             snapshot.documents
                 .mapNotNull { it.toObject(ExpenseDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity() }
                 .sortedWith(compareByDescending<ExpenseEntity> { it.date }.thenByDescending { it.createdAt })
+        }
+        .onEach { list ->
+            repoScope.launch {
+                try {
+                    appDao?.replaceExpensesMirror(list)
+                } catch (_: Exception) {}
+            }
         }
 
     suspend fun insertExpense(expense: ExpenseEntity): Result<Long> {
@@ -611,18 +897,28 @@ class FirestoreAppRepository(
             } else {
                 ExpenseCategory.OPERASIONAL
             }
+            val clean = expense.copy(
+                id = expId,
+                title = expense.title.trim(),
+                category = normalizedCategory,
+                amount = expense.amount.coerceAtLeast(0.0),
+                date = expense.date.trim(),
+                notes = expense.notes.trim(),
+                createdAt = expense.createdAt.coerceAtLeast(0L)
+            )
+            appDao?.insertExpense(clean)
             val data = mapOf(
                 "localId" to expId,
-                "title" to expense.title.trim(),
+                "title" to clean.title,
                 "category" to normalizedCategory,
-                "amount" to expense.amount.coerceAtLeast(0.0),
-                "date" to expense.date.trim(),
-                "notes" to expense.notes.trim(),
-                "createdAtMillis" to expense.createdAt.coerceAtLeast(0L),
+                "amount" to clean.amount,
+                "date" to clean.date,
+                "notes" to clean.notes,
+                "createdAtMillis" to clean.createdAt,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
-            expensesCol.document(docId).set(data).await()
+            awaitOfflineSafeWrite(expensesCol.document(docId).set(data))
             Result.success(expId)
         } catch (e: CancellationException) {
             throw e
@@ -636,12 +932,84 @@ class FirestoreAppRepository(
         val path = "users/$userId/expenses/exp_$expenseId"
         return try {
             requireOwnerUid()
-            expensesCol.document("exp_$expenseId").delete().await()
+            appDao?.deleteExpenseById(expenseId)
+            awaitOfflineSafeWrite(expensesCol.document("exp_$expenseId").delete())
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    // === Auto-Restore from Cloud to Room (on Login / New Device) & Periodic Sync ===
+    suspend fun restoreCloudToRoom(): Result<Boolean> = syncMutex.withLock {
+        val path = "users/$userId"
+        try {
+            requireOwnerUid()
+            val profileSnap = userDoc.get().await()
+            profileSnap.toObject(UserProfileDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                ?.toBusinessProfile()
+                ?.let { preferences?.saveBusinessProfile(it) }
+
+            val stalls = stallsCol.get().await().documents.mapNotNull {
+                it.toObject(StallDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
+            }
+            val menus = menusCol.get().await().documents.mapNotNull {
+                it.toObject(MenuItemDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
+            }
+            val prices = pricesCol.get().await().documents.mapNotNull {
+                it.toObject(StallMenuPriceDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
+            }
+            val deposits = depositsCol.get().await().documents.mapNotNull {
+                it.toObject(DepositDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
+            }
+            val items = depositItemsCol.get().await().documents.mapNotNull {
+                it.toObject(DepositItemDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
+            }
+            val payments = paymentsCol.get().await().documents.mapNotNull {
+                it.toObject(PaymentDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
+            }
+            val expenses = expensesCol.get().await().documents.mapNotNull {
+                it.toObject(ExpenseDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
+            }
+
+            appDao?.replaceAllCloudData(
+                stalls = stalls,
+                menus = menus,
+                prices = prices,
+                deposits = deposits,
+                depositItems = items,
+                payments = payments,
+                expenses = expenses
+            )
+
+            preferences?.setHasPendingSync(false)
+            preferences?.setLastSyncTime(System.currentTimeMillis())
+            Result.success(true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.LIST, path)
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Flushes any offline-queued Firestore mutations and refreshes the local Room mirror
+     * from Firestore server so every 1-hour scheduled worker or manual sync guarantees parity.
+     */
+    suspend fun forceSyncNow(): Result<Boolean> {
+        return try {
+            requireOwnerUid()
+            withTimeoutOrNull(8000L) {
+                db.waitForPendingWrites().await()
+            }
+            restoreCloudToRoom()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
             Result.failure(e)
         }
     }
@@ -654,15 +1022,17 @@ class FirestoreAppRepository(
         val path = "users/$userId"
         try {
             requireOwnerUid()
-            val profileSnap = userDoc.get().await()
-            val alreadySeeded = profileSnap.getBoolean("seededDefaults") == true
-            if (!alreadySeeded) {
-                userDoc.update(
-                    mapOf(
-                        "seededDefaults" to true,
-                        "updatedAt" to FieldValue.serverTimestamp()
+            val profileSnap = withTimeoutOrNull(1800L) { userDoc.get().await() }
+            val alreadySeeded = profileSnap?.getBoolean("seededDefaults") == true
+            if (profileSnap != null && !alreadySeeded) {
+                awaitOfflineSafeWrite(
+                    userDoc.update(
+                        mapOf(
+                            "seededDefaults" to true,
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
                     )
-                ).await()
+                )
             }
             onTemplateChecked()
             Result.success(Unit)
@@ -678,30 +1048,36 @@ class FirestoreAppRepository(
     suspend fun createBackupJson(): String = withContext(Dispatchers.IO) {
         val root = JSONObject()
         root.put("app", "CatatJualan")
-        root.put("version", 2)
+        root.put("version", 3)
         root.put("timestamp", System.currentTimeMillis())
 
-        val stalls = stallsCol.get().await().documents.mapNotNull {
+        val stalls = getQueryDocsOfflineSafe(stallsCol).mapNotNull {
             it.toObject(StallDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
-        }
-        val menus = menusCol.get().await().documents.mapNotNull {
+        }.ifEmpty { appDao?.getAllStallsList().orEmpty() }
+
+        val menus = getQueryDocsOfflineSafe(menusCol).mapNotNull {
             it.toObject(MenuItemDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
-        }
-        val prices = pricesCol.get().await().documents.mapNotNull {
+        }.ifEmpty { appDao?.getAllMenuItemsList().orEmpty() }
+
+        val prices = getQueryDocsOfflineSafe(pricesCol).mapNotNull {
             it.toObject(StallMenuPriceDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
-        }
-        val deposits = depositsCol.get().await().documents.mapNotNull {
+        }.ifEmpty { appDao?.getAllStallPricesList().orEmpty() }
+
+        val deposits = getQueryDocsOfflineSafe(depositsCol).mapNotNull {
             it.toObject(DepositDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
-        }
-        val items = depositItemsCol.get().await().documents.mapNotNull {
+        }.ifEmpty { appDao?.getAllDepositsList().orEmpty() }
+
+        val items = getQueryDocsOfflineSafe(depositItemsCol).mapNotNull {
             it.toObject(DepositItemDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
-        }
-        val payments = paymentsCol.get().await().documents.mapNotNull {
+        }.ifEmpty { appDao?.getAllDepositItemsList().orEmpty() }
+
+        val payments = getQueryDocsOfflineSafe(paymentsCol).mapNotNull {
             it.toObject(PaymentDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
-        }
-        val expenses = expensesCol.get().await().documents.mapNotNull {
+        }.ifEmpty { appDao?.getAllPaymentsList().orEmpty() }
+
+        val expenses = getQueryDocsOfflineSafe(expensesCol).mapNotNull {
             it.toObject(ExpenseDoc::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)?.toEntity()
-        }
+        }.ifEmpty { appDao?.getAllExpensesList().orEmpty() }
 
         val stallsArray = JSONArray()
         stalls.forEach { s ->
@@ -709,6 +1085,7 @@ class FirestoreAppRepository(
                 put("id", s.id)
                 put("name", s.name)
                 put("address", s.address)
+                put("phone", s.phone)
                 put("notes", s.notes)
                 put("commissionPerItem", s.commissionPerItem)
                 put("isActive", s.isActive)
@@ -819,7 +1196,6 @@ class FirestoreAppRepository(
                 return@withContext false
             }
 
-            // Clear current user subcollections in safe chunks
             clearCollection(expensesCol)
             clearCollection(paymentsCol)
             clearCollection(depositItemsCol)
@@ -827,6 +1203,10 @@ class FirestoreAppRepository(
             clearCollection(pricesCol)
             clearCollection(stallsCol)
             clearCollection(menusCol)
+            appDao?.replaceAllCloudData(
+                emptyList(), emptyList(), emptyList(),
+                emptyList(), emptyList(), emptyList(), emptyList()
+            )
 
             if (root.has("stalls")) {
                 val arr = root.getJSONArray("stalls")
@@ -838,6 +1218,7 @@ class FirestoreAppRepository(
                             id = id,
                             name = obj.getString("name"),
                             address = obj.optString("address", ""),
+                            phone = obj.optString("phone", ""),
                             notes = obj.optString("notes", ""),
                             commissionPerItem = obj.optDouble("commissionPerItem", 0.0).coerceAtLeast(0.0),
                             isActive = obj.optBoolean("isActive", true),
@@ -965,6 +1346,8 @@ class FirestoreAppRepository(
                 }
             }
 
+            preferences?.setHasPendingSync(false)
+            preferences?.setLastSyncTime(System.currentTimeMillis())
             true
         } catch (e: CancellationException) {
             throw e
@@ -979,7 +1362,7 @@ class FirestoreAppRepository(
         docs.chunked(400).forEach { chunk ->
             val batch = db.batch()
             chunk.forEach { batch.delete(it.reference) }
-            batch.commit().await()
+            awaitOfflineSafeWrite(batch.commit())
         }
     }
 }

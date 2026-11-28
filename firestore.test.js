@@ -383,18 +383,27 @@ test('user-scoped operational collections allow owner CRUD with validation and d
   await assertFails(bobDb.collection('users').doc(ALICE_UID).collection('menus').get());
   await assertFails(bobDb.collection('users').doc(ALICE_UID).collection('menus').doc('menu_1').delete());
 
-  // Stall + Stall Price + Deposit + DepositItem + Payment (with commission fields)
+  // Stall + Stall Price + Deposit + DepositItem + Payment (with commission & phone fields)
   const stallRef = aliceDb.collection('users').doc(ALICE_UID).collection('stalls').doc('stall_1');
   await assertSucceeds(
     stallRef.set({
       localId: 1,
       name: 'Lapak Pasar Pagi',
       address: 'Blok B',
+      phone: '081234567890',
       notes: 'Pagi',
       commissionPerItem: 2000,
       active: true,
       createdAt: now,
       updatedAt: now,
+    })
+  );
+
+  // Oversized phone rejected
+  await assertFails(
+    stallRef.update({
+      phone: '0'.repeat(45),
+      updatedAt: pastDate(),
     })
   );
 

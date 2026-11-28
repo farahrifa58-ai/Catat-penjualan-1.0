@@ -84,6 +84,7 @@ service cloud.firestore {
       return data.localId is int && data.localId >= 1 &&
              data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
              data.address is string && data.address.size() <= 250 &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
              data.notes is string && data.notes.size() <= 300 &&
              (!('photoUri' in data) || (data.photoUri is string && data.photoUri.size() <= 500)) &&
              (!('commissionPerItem' in data) || (data.commissionPerItem is number && data.commissionPerItem >= 0)) &&
@@ -292,14 +293,14 @@ service cloud.firestore {
         allow create: if isOwner(userId) &&
                          isValidId(stallId) &&
                          incoming().keys().hasAll(['localId', 'name', 'address', 'notes', 'active', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['localId', 'name', 'address', 'notes', 'photoUri', 'commissionPerItem', 'active', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['localId', 'name', 'address', 'phone', 'notes', 'photoUri', 'commissionPerItem', 'active', 'createdAt', 'updatedAt']) &&
                          isValidStall(incoming());
         allow update: if isOwner(userId) &&
                          isValidId(stallId) &&
                          isValidStall(incoming()) &&
                          incoming().localId == existing().localId &&
                          incoming().createdAt == existing().createdAt &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'address', 'notes', 'photoUri', 'commissionPerItem', 'active', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'address', 'phone', 'notes', 'photoUri', 'commissionPerItem', 'active', 'updatedAt']);
         allow delete: if isOwner(userId) && isValidId(stallId);
       }
 

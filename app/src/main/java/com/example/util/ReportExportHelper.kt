@@ -202,12 +202,15 @@ object ReportExportHelper {
         }
         val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#4F5D57")
-            textSize = 10f
+            textSize = 9.8f
         }
         val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#1A2421")
-            textSize = 10.5f
+            textSize = 10.2f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val tableHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#E3EFE9")
         }
         val cardFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#F4F7F5")
@@ -248,7 +251,7 @@ object ReportExportHelper {
         // Financial & Volume Summary Card
         canvas.drawText(strings.summaryTitle, margin, y, sectionPaint)
         y += 10f
-        val boxRect = RectF(margin, y, pageWidth - margin, y + 132f)
+        val boxRect = RectF(margin, y, pageWidth - margin, y + 170f)
         canvas.drawRoundRect(boxRect, 10f, 10f, cardFillPaint)
         canvas.drawRoundRect(boxRect, 10f, 10f, cardBorderPaint)
 
@@ -262,35 +265,108 @@ object ReportExportHelper {
             canvas.drawText(value, x, yPos + 14f, valuePaint)
         }
 
-        drawStatPair(col1X, rowY, "${strings.totalDikirim} / ${strings.totalTerjual} / ${strings.totalSisa}",
-            "${summary.totalSent} / ${summary.totalSold} / ${summary.totalRemaining}")
-        drawStatPair(col2X, rowY, strings.totalOmzet, FormatUtils.formatRupiah(summary.totalRevenue), Color.parseColor("#146C43"))
+        drawStatPair(
+            col1X, rowY,
+            "${strings.totalDikirim} / ${strings.totalTerjual} / ${strings.totalSisa}",
+            "${summary.totalSent} / ${summary.totalSold} / ${summary.totalRemaining}"
+        )
+        drawStatPair(
+            col2X, rowY,
+            if (isEnglish) "Gross Revenue / Commission" else "Omzet Kotor / Komisi Lapak",
+            "${FormatUtils.formatRupiah(summary.totalGrossConsumerRevenue)} (-${FormatUtils.formatRupiah(summary.totalCommission)})",
+            Color.parseColor("#0F766E")
+        )
         rowY += 36f
 
-        drawStatPair(col1X, rowY, strings.totalUangDiterima, FormatUtils.formatRupiah(summary.totalCashReceived), Color.parseColor("#1D63B8"))
-        drawStatPair(col2X, rowY, strings.sisaPiutang, FormatUtils.formatRupiah(summary.totalReceivable),
-            if (summary.totalReceivable > 0) Color.parseColor("#DC2626") else Color.parseColor("#146C43"))
+        drawStatPair(
+            col1X, rowY,
+            if (isEnglish) "Net Deposit Bill" else "Total Tagihan Setoran",
+            FormatUtils.formatRupiah(summary.totalRevenue),
+            Color.parseColor("#146C43")
+        )
+        drawStatPair(
+            col2X, rowY,
+            strings.totalUangDiterima,
+            FormatUtils.formatRupiah(summary.totalCashReceived),
+            Color.parseColor("#1D63B8")
+        )
         rowY += 36f
 
-        drawStatPair(col1X, rowY, "${strings.hppTerjualLabel} & ${strings.totalPengeluaranLabel}",
-            "${FormatUtils.formatRupiah(summary.totalCogs)} + ${FormatUtils.formatRupiah(summary.totalExpenses)}")
-        drawStatPair(col2X, rowY, strings.labaBersihLabel, FormatUtils.formatRupiah(summary.netProfit),
-            if (summary.netProfit >= 0) Color.parseColor("#146C43") else Color.parseColor("#DC2626"))
+        drawStatPair(
+            col1X, rowY,
+            strings.sisaPiutang,
+            FormatUtils.formatRupiah(summary.totalReceivable),
+            if (summary.totalReceivable > 0) Color.parseColor("#DC2626") else Color.parseColor("#146C43")
+        )
+        drawStatPair(
+            col2X, rowY,
+            if (isEnglish) "COGS & Expenses" else "Modal HPP & Pengeluaran",
+            "${FormatUtils.formatRupiah(summary.totalCogs)} + ${FormatUtils.formatRupiah(summary.totalExpenses)}"
+        )
+        rowY += 36f
 
-        y += 154f
+        drawStatPair(
+            col1X, rowY,
+            strings.labaKotorLabel,
+            FormatUtils.formatRupiah(summary.grossProfit),
+            Color.parseColor("#146C43")
+        )
+        drawStatPair(
+            col2X, rowY,
+            strings.labaBersihLabel,
+            FormatUtils.formatRupiah(summary.netProfit),
+            if (summary.netProfit >= 0) Color.parseColor("#146C43") else Color.parseColor("#DC2626")
+        )
 
-        // Per-Stall Breakdown
+        y += 192f
+
+        // Per-Stall Breakdown Table
         if (summary.stallPerformances.isNotEmpty()) {
+            if (y > pageHeight - 110f) y = nextPage()
             canvas.drawText(strings.laporanPerLapak, margin, y, sectionPaint)
-            y += 14f
+            y += 8f
+            canvas.drawRoundRect(RectF(margin, y, pageWidth - margin, y + 20f), 6f, 6f, tableHeaderPaint)
+            valuePaint.color = Color.parseColor("#146C43")
+            canvas.drawText(strings.lapak, margin + 8f, y + 14f, valuePaint)
+            canvas.drawText("${strings.kirimSingkat}/${strings.jualSingkat}/${strings.sisa}", margin + 165f, y + 14f, valuePaint)
+            canvas.drawText(if (isEnglish) "Billable" else "Setoran", margin + 295f, y + 14f, valuePaint)
+            canvas.drawText(strings.sisaPiutang, margin + 415f, y + 14f, valuePaint)
+            y += 32f
+
             summary.stallPerformances.forEach { stall ->
-                if (y > pageHeight - 70f) y = nextPage()
+                if (y > pageHeight - 60f) y = nextPage()
                 valuePaint.color = Color.parseColor("#1A2421")
-                canvas.drawText(stall.stallName.take(32), margin + 4f, y, valuePaint)
-                canvas.drawText(
-                    "${strings.kirimSingkat}:${stall.totalSent} ${strings.jualSingkat}:${stall.totalSold} • ${FormatUtils.formatRupiah(stall.revenue)}",
-                    margin + 190f, y, labelPaint
-                )
+                canvas.drawText(stall.stallName.take(24), margin + 8f, y, valuePaint)
+                canvas.drawText("${stall.totalSent} / ${stall.totalSold} / ${stall.totalRemaining}", margin + 165f, y, labelPaint)
+                canvas.drawText(FormatUtils.formatRupiah(stall.revenue), margin + 295f, y, labelPaint)
+                valuePaint.color = if (stall.receivable > 0) Color.parseColor("#DC2626") else Color.parseColor("#146C43")
+                canvas.drawText(FormatUtils.formatRupiah(stall.receivable), margin + 415f, y, valuePaint)
+                y += 16f
+                canvas.drawLine(margin, y - 4f, pageWidth - margin, y - 4f, dividerPaint)
+            }
+            y += 12f
+        }
+
+        // Per-Menu Breakdown Table
+        if (summary.bestSellingItems.isNotEmpty()) {
+            if (y > pageHeight - 110f) y = nextPage()
+            canvas.drawText(if (isEnglish) "Breakdown per Menu" else "Rincian per Menu", margin, y, sectionPaint)
+            y += 8f
+            canvas.drawRoundRect(RectF(margin, y, pageWidth - margin, y + 20f), 6f, 6f, tableHeaderPaint)
+            valuePaint.color = Color.parseColor("#146C43")
+            canvas.drawText("Menu", margin + 8f, y + 14f, valuePaint)
+            canvas.drawText(strings.terjual, margin + 210f, y + 14f, valuePaint)
+            canvas.drawText(strings.sisa, margin + 290f, y + 14f, valuePaint)
+            canvas.drawText(if (isEnglish) "Revenue" else "Omzet Setoran", margin + 370f, y + 14f, valuePaint)
+            y += 32f
+
+            summary.bestSellingItems.forEach { menuPerf ->
+                if (y > pageHeight - 60f) y = nextPage()
+                valuePaint.color = Color.parseColor("#1A2421")
+                canvas.drawText(menuPerf.menuName.take(28), margin + 8f, y, valuePaint)
+                canvas.drawText("${menuPerf.totalSold}", margin + 210f, y, labelPaint)
+                canvas.drawText("${menuPerf.totalRemaining}", margin + 290f, y, labelPaint)
+                canvas.drawText(FormatUtils.formatRupiah(menuPerf.revenue), margin + 370f, y, valuePaint)
                 y += 16f
                 canvas.drawLine(margin, y - 4f, pageWidth - margin, y - 4f, dividerPaint)
             }
@@ -452,8 +528,11 @@ object ReportExportHelper {
     }
 
     // =========================================================================
-    // 3. PURE-KOTLIN OOXML (.XLSX) MULTI-SHEET WORKBOOK GENERATOR
+    // 3. PURE-KOTLIN OOXML (.XLSX) MULTI-SHEET WORKBOOK GENERATOR WITH =SUM(...)
     // =========================================================================
+    private data class FormulaCell(val formula: String, val cachedValue: Number)
+    private data class BoldTextCell(val text: String)
+
     private fun generateXlsxFile(
         outFile: File,
         businessProfile: BusinessProfile,
@@ -464,12 +543,15 @@ object ReportExportHelper {
         expenses: List<ExpenseEntity>,
         strings: AppStrings
     ) {
+        // Sheet 1: Ringkasan
         val sheet1Rows = mutableListOf<List<Any>>(
-            listOf(businessProfile.displayName, "${strings.tabLaporan} ($periodLabel)"),
+            listOf(BoldTextCell(businessProfile.displayName), "${strings.tabLaporan} ($periodLabel)"),
             listOf(strings.lapak, stallFilterLabel),
             listOf(strings.totalDikirim, summary.totalSent),
             listOf(strings.totalTerjual, summary.totalSold),
             listOf(strings.totalSisa, summary.totalRemaining),
+            listOf("Omzet Kotor", summary.totalGrossConsumerRevenue.toLong()),
+            listOf("Komisi Lapak", summary.totalCommission.toLong()),
             listOf(strings.totalOmzet, summary.totalRevenue.toLong()),
             listOf(strings.totalUangDiterima, summary.totalCashReceived.toLong()),
             listOf(strings.sisaPiutang, summary.totalReceivable.toLong()),
@@ -477,11 +559,75 @@ object ReportExportHelper {
             listOf(strings.totalBiayaOperasionalLabel, summary.totalOperationalExpense.toLong()),
             listOf(strings.totalModalBahanLabel, summary.totalCapitalExpense.toLong()),
             listOf(strings.totalPengeluaranLabel, summary.totalExpenses.toLong()),
-            listOf(strings.labaBersihLabel, summary.netProfit.toLong())
+            listOf(strings.labaKotorLabel, summary.grossProfit.toLong()),
+            listOf(BoldTextCell(strings.labaBersihLabel), summary.netProfit.toLong())
         )
 
+        // Sheet 2: Per Lapak (with =SUM(...) totals row)
         val sheet2Rows = mutableListOf<List<Any>>(
-            listOf(strings.tanggalSetoran, strings.lapak, strings.dikirim, strings.terjual, strings.sisa, strings.tagihanLabel, strings.uangDiterima, "Status")
+            listOf(strings.lapak, strings.dikirim, strings.terjual, strings.sisa, strings.totalOmzet, strings.uangDiterima, strings.sisaPiutang, strings.menuTerlarisPerLapak)
+        )
+        summary.stallPerformances.forEach { sp ->
+            sheet2Rows.add(
+                listOf(
+                    sp.stallName,
+                    sp.totalSent,
+                    sp.totalSold,
+                    sp.totalRemaining,
+                    sp.revenue.toLong(),
+                    sp.cashReceived.toLong(),
+                    sp.receivable.toLong(),
+                    sp.topMenuName
+                )
+            )
+        }
+        if (summary.stallPerformances.isNotEmpty()) {
+            val endRow = summary.stallPerformances.size + 1
+            sheet2Rows.add(
+                listOf(
+                    BoldTextCell("TOTAL"),
+                    FormulaCell("SUM(B2:B$endRow)", summary.stallPerformances.sumOf { it.totalSent }),
+                    FormulaCell("SUM(C2:C$endRow)", summary.stallPerformances.sumOf { it.totalSold }),
+                    FormulaCell("SUM(D2:D$endRow)", summary.stallPerformances.sumOf { it.totalRemaining }),
+                    FormulaCell("SUM(E2:E$endRow)", summary.stallPerformances.sumOf { it.revenue.toLong() }),
+                    FormulaCell("SUM(F2:F$endRow)", summary.stallPerformances.sumOf { it.cashReceived.toLong() }),
+                    FormulaCell("SUM(G2:G$endRow)", summary.stallPerformances.sumOf { it.receivable.toLong() }),
+                    ""
+                )
+            )
+        }
+
+        // Sheet 3: Per Menu (with =SUM(...) totals row)
+        val sheet3Rows = mutableListOf<List<Any>>(
+            listOf(strings.namaMenu, strings.terjual, strings.sisa, "Rusak", strings.totalOmzet)
+        )
+        summary.bestSellingItems.forEach { mp ->
+            sheet3Rows.add(
+                listOf(
+                    mp.menuName,
+                    mp.totalSold,
+                    mp.totalRemaining,
+                    mp.totalDamaged,
+                    mp.revenue.toLong()
+                )
+            )
+        }
+        if (summary.bestSellingItems.isNotEmpty()) {
+            val endRow = summary.bestSellingItems.size + 1
+            sheet3Rows.add(
+                listOf(
+                    BoldTextCell("TOTAL"),
+                    FormulaCell("SUM(B2:B$endRow)", summary.bestSellingItems.sumOf { it.totalSold }),
+                    FormulaCell("SUM(C2:C$endRow)", summary.bestSellingItems.sumOf { it.totalRemaining }),
+                    FormulaCell("SUM(D2:D$endRow)", summary.bestSellingItems.sumOf { it.totalDamaged }),
+                    FormulaCell("SUM(E2:E$endRow)", summary.bestSellingItems.sumOf { it.revenue.toLong() })
+                )
+            )
+        }
+
+        // Sheet 4: Transaksi (with =SUM(...) totals row)
+        val sheet4Rows = mutableListOf<List<Any>>(
+            listOf(strings.tanggalSetoran, strings.lapak, strings.dikirim, strings.terjual, strings.sisa, "Omzet Kotor", "Komisi Lapak", strings.tagihanLabel, strings.uangDiterima, strings.sisaPiutang, "Status")
         )
         deposits.forEach { d ->
             val statusLabel = when {
@@ -490,26 +636,62 @@ object ReportExportHelper {
                 d.paymentStatus == PaymentStatus.PARTIALLY_PAID -> strings.statusDibayarSebagian
                 else -> strings.statusBelumLunas
             }
-            sheet2Rows.add(
+            val grossConsumer = d.items.sumOf { it.subtotalConsumerRevenue }.toLong()
+            val commission = d.items.sumOf { it.totalCommission }.toLong()
+            sheet4Rows.add(
                 listOf(
                     d.deposit.date,
                     d.deposit.stallName,
                     d.totalSent,
                     d.totalSold,
                     d.totalRemaining,
+                    grossConsumer,
+                    commission,
                     d.totalBill.toLong(),
                     d.totalPaid.toLong(),
+                    d.remainingBill.toLong(),
                     statusLabel
                 )
             )
         }
+        if (deposits.isNotEmpty()) {
+            val endRow = deposits.size + 1
+            sheet4Rows.add(
+                listOf(
+                    BoldTextCell("TOTAL"),
+                    "",
+                    FormulaCell("SUM(C2:C$endRow)", deposits.sumOf { it.totalSent }),
+                    FormulaCell("SUM(D2:D$endRow)", deposits.sumOf { it.totalSold }),
+                    FormulaCell("SUM(E2:E$endRow)", deposits.sumOf { it.totalRemaining }),
+                    FormulaCell("SUM(F2:F$endRow)", deposits.sumOf { d -> d.items.sumOf { it.subtotalConsumerRevenue }.toLong() }),
+                    FormulaCell("SUM(G2:G$endRow)", deposits.sumOf { d -> d.items.sumOf { it.totalCommission }.toLong() }),
+                    FormulaCell("SUM(H2:H$endRow)", deposits.sumOf { it.totalBill.toLong() }),
+                    FormulaCell("SUM(I2:I$endRow)", deposits.sumOf { it.totalPaid.toLong() }),
+                    FormulaCell("SUM(J2:J$endRow)", deposits.sumOf { it.remainingBill.toLong() }),
+                    ""
+                )
+            )
+        }
 
-        val sheet3Rows = mutableListOf<List<Any>>(
+        // Sheet 5: Pengeluaran (with =SUM(...) totals row)
+        val sheet5Rows = mutableListOf<List<Any>>(
             listOf(strings.tanggalPengeluaran, strings.kategoriPengeluaran, strings.judulPengeluaran, strings.nominalPengeluaran, strings.catatanLabel)
         )
         expenses.forEach { exp ->
             val catLabel = if (exp.category == ExpenseCategory.MODAL) strings.kategoriModal else strings.kategoriOperasional
-            sheet3Rows.add(listOf(exp.date, catLabel, exp.title, exp.amount.toLong(), exp.notes))
+            sheet5Rows.add(listOf(exp.date, catLabel, exp.title, exp.amount.toLong(), exp.notes))
+        }
+        if (expenses.isNotEmpty()) {
+            val endRow = expenses.size + 1
+            sheet5Rows.add(
+                listOf(
+                    BoldTextCell("TOTAL"),
+                    "",
+                    "",
+                    FormulaCell("SUM(D2:D$endRow)", expenses.sumOf { it.amount.toLong() }),
+                    ""
+                )
+            )
         }
 
         ZipOutputStream(FileOutputStream(outFile)).use { zip ->
@@ -529,6 +711,8 @@ object ReportExportHelper {
   <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
   <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
   <Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/worksheets/sheet4.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/worksheets/sheet5.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
   <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
 </Types>"""
             )
@@ -548,7 +732,9 @@ object ReportExportHelper {
   <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
   <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
   <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>
-  <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+  <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet4.xml"/>
+  <Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet5.xml"/>
+  <Relationship Id="rId6" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
 </Relationships>"""
             )
 
@@ -560,12 +746,17 @@ object ReportExportHelper {
     <font><sz val="11"/><name val="Calibri"/></font>
     <font><b/><sz val="11"/><name val="Calibri"/></font>
   </fonts>
-  <fills count="1"><fill><patternFill patternType="none"/></fill></fills>
+  <fills count="3">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFE8F5E9"/></patternFill></fill>
+  </fills>
   <borders count="1"><border/></borders>
   <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-  <cellXfs count="2">
+  <cellXfs count="3">
     <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
     <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
   </cellXfs>
 </styleSheet>"""
             )
@@ -576,8 +767,10 @@ object ReportExportHelper {
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <sheets>
     <sheet name="Ringkasan" sheetId="1" r:id="rId1"/>
-    <sheet name="Transaksi" sheetId="2" r:id="rId2"/>
-    <sheet name="Pengeluaran" sheetId="3" r:id="rId3"/>
+    <sheet name="Per Lapak" sheetId="2" r:id="rId2"/>
+    <sheet name="Per Menu" sheetId="3" r:id="rId3"/>
+    <sheet name="Transaksi" sheetId="4" r:id="rId4"/>
+    <sheet name="Pengeluaran" sheetId="5" r:id="rId5"/>
   </sheets>
 </workbook>"""
             )
@@ -585,6 +778,8 @@ object ReportExportHelper {
             putEntry("xl/worksheets/sheet1.xml", buildWorksheetXml(sheet1Rows, headerBold = false))
             putEntry("xl/worksheets/sheet2.xml", buildWorksheetXml(sheet2Rows, headerBold = true))
             putEntry("xl/worksheets/sheet3.xml", buildWorksheetXml(sheet3Rows, headerBold = true))
+            putEntry("xl/worksheets/sheet4.xml", buildWorksheetXml(sheet4Rows, headerBold = true))
+            putEntry("xl/worksheets/sheet5.xml", buildWorksheetXml(sheet5Rows, headerBold = true))
         }
     }
 
@@ -597,8 +792,22 @@ object ReportExportHelper {
             sb.append("""<row r="$rowNum">""")
             cols.forEachIndexed { cIdx, cell ->
                 val ref = "${colLetter(cIdx)}$rowNum"
-                val styleAttr = if (headerBold && rIdx == 0) """ s="1"""" else ""
+                val isHeader = headerBold && rIdx == 0
+                val isTotal = headerBold && rIdx > 0 && rIdx == rows.lastIndex && cols.firstOrNull() is BoldTextCell
+                val styleAttr = when {
+                    isHeader || isTotal -> """ s="2""""
+                    cell is BoldTextCell -> """ s="1""""
+                    else -> ""
+                }
                 when (cell) {
+                    is FormulaCell -> {
+                        val fXml = escapeXml(cell.formula)
+                        sb.append("""<c r="$ref"$styleAttr><f>$fXml</f><v>${cell.cachedValue}</v></c>""")
+                    }
+                    is BoldTextCell -> {
+                        val escaped = escapeXml(cell.text)
+                        sb.append("""<c r="$ref"$styleAttr t="inlineStr"><is><t>$escaped</t></is></c>""")
+                    }
                     is Number -> sb.append("""<c r="$ref"$styleAttr><v>$cell</v></c>""")
                     else -> {
                         val escaped = escapeXml(cell.toString())

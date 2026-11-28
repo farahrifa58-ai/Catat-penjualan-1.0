@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -610,11 +612,11 @@ fun DepositScreen(
                                                 .background(StatusGreen)
                                                 .clickable {
                                                     val msg = PricingUtils.buildWhatsAppRecapText(
-                                                        businessName = businessProfile.name,
+                                                        businessName = businessProfile.displayName,
                                                         deposit = completedDep,
                                                         isEnglish = isEnglish
                                                     )
-                                                    PricingUtils.shareViaWhatsApp(context, msg)
+                                                    PricingUtils.shareViaWhatsApp(context, msg, stall.phone)
                                                 }
                                                 .padding(horizontal = 10.dp, vertical = 6.dp)
                                                 .testTag("deposit_wa_recap_${stall.id}")
@@ -1096,6 +1098,118 @@ fun DepositScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+
+                    // 1-Click "Salin Setoran Kemarin" Productivity Button
+                    item {
+                        val latestDeposit = remember(allDeposits, currentStall.id, currentStall.name) {
+                            viewModel.getLatestDepositForStall(currentStall.id, currentStall.name)
+                        }
+                        val copyLabel = if (latestDeposit != null) {
+                            val dateHint = FormatUtils.formatShortDate(latestDeposit.deposit.date, isEnglish)
+                            if (isEnglish) "Copy Last Deposit ($dateHint)" else "Salin Setoran Kemarin ($dateHint)"
+                        } else {
+                            if (isEnglish) "Copy Last Deposit" else "Salin Setoran Kemarin"
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                val latest = viewModel.getLatestDepositForStall(currentStall.id, currentStall.name)
+                                if (latest == null || latest.items.isEmpty()) {
+                                    viewModel.emitMessage(
+                                        if (isEnglish) "No previous deposit found for ${currentStall.name}"
+                                        else "Belum ada riwayat setoran sebelumnya untuk ${currentStall.name}"
+                                    )
+                                } else {
+                                    val qMap = stallQuantities.getOrPut(currentStall.id) { mutableMapOf() }
+                                    qMap.clear()
+
+                                    // Reset existing draft items first
+                                    for (i in draftItems.indices) {
+                                        draftItems[i] = draftItems[i].copy(quantitySent = 0)
+                                    }
+
+                                    var copiedCount = 0
+                                    latest.items.forEach { prevItem ->
+                                        val matchedMenu = activeMenus.find { m ->
+                                            (prevItem.menuId != null && m.id == prevItem.menuId) ||
+                                                m.name.equals(prevItem.menuName.trim(), ignoreCase = true)
+                                        }
+                                        val existingIdx = draftItems.indexOfFirst { d ->
+                                            (prevItem.menuId != null && d.menuId == prevItem.menuId) ||
+                                                (matchedMenu != null && d.menuId == matchedMenu.id) ||
+                                                d.menuName.equals(prevItem.menuName.trim(), ignoreCase = true)
+                                        }
+
+                                        if (existingIdx >= 0) {
+                                            val cur = draftItems[existingIdx]
+                                            draftItems[existingIdx] = cur.copy(quantitySent = prevItem.quantitySent)
+                                            cur.menuId?.let { qMap[it] = prevItem.quantitySent }
+                                            copiedCount += prevItem.quantitySent
+                                        } else if (prevItem.quantitySent > 0) {
+                                            val spEntry = matchedMenu?.let { m ->
+                                                allStallPrices.find { it.stallId == currentStall.id && it.menuId == m.id }
+                                            }
+                                            val resolved = matchedMenu?.let { m ->
+                                                PricingUtils.resolve(m, currentStall, spEntry)
+                                            }
+                                            val resolvedDepositPrice = resolved?.depositPrice ?: prevItem.priceSnapshot
+                                            val resolvedConsumerPrice = resolved?.consumerPrice ?: prevItem.consumerPriceSnapshot
+                                            val resolvedCommission = resolved?.commissionPerItem ?: prevItem.commissionSnapshot
+                                            val targetMenuId = matchedMenu?.id ?: prevItem.menuId
+                                            draftItems.add(
+                                                DraftDepositItem(
+                                                    tempId = System.currentTimeMillis() + draftItems.size,
+                                                    menuId = targetMenuId,
+                                                    menuName = matchedMenu?.name ?: prevItem.menuName,
+                                                    priceSnapshot = resolvedDepositPrice,
+                                                    consumerPriceSnapshot = resolvedConsumerPrice,
+                                                    commissionSnapshot = resolvedCommission,
+                                                    unit = matchedMenu?.unit ?: prevItem.unit,
+                                                    photoUri = matchedMenu?.photoUri,
+                                                    quantitySent = prevItem.quantitySent,
+                                                    needsPriceInput = resolvedDepositPrice <= 0.0
+                                                )
+                                            )
+                                            targetMenuId?.let { qMap[it] = prevItem.quantitySent }
+                                            copiedCount += prevItem.quantitySent
+                                        }
+                                    }
+
+                                    val shortDate = FormatUtils.formatShortDate(latest.deposit.date, isEnglish)
+                                    viewModel.emitMessage(
+                                        if (isEnglish) "Copied $copiedCount items from $shortDate"
+                                        else "Menyalin $copiedCount item dari setoran $shortDate"
+                                    )
+                                }
+                            },
+                            shape = RoundedCornerShape(13.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (latestDeposit != null) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                                else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .testTag("deposit_copy_yesterday_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ContentCopy,
+                                contentDescription = copyLabel,
+                                tint = if (latestDeposit != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = copyLabel,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (latestDeposit != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
 

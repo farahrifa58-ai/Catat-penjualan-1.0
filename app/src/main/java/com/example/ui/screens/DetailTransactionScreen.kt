@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -54,12 +55,15 @@ import com.example.ui.components.ModernPrimaryButton
 import com.example.ui.components.PastelIconContainer
 import com.example.ui.components.PaymentStatusChip
 import com.example.ui.components.SoftDeleteButton
+import com.example.ui.components.neumorphicSurface
+import com.example.ui.theme.LocalExtendedColors
 import com.example.ui.theme.SoftDeleteIcon
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusGreen
 import com.example.ui.theme.StatusRed
 import com.example.ui.viewmodel.MainViewModel
 import com.example.util.FormatUtils
+import com.example.util.PricingUtils
 
 @Composable
 fun DetailTransactionScreen(
@@ -67,10 +71,14 @@ fun DetailTransactionScreen(
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val language by viewModel.language.collectAsStateWithLifecycle()
     val strings = TranslationHelper.get(language)
     val isEnglish = language == AppLanguage.ENGLISH
     val depositWithDetails by viewModel.selectedDepositForDetail.collectAsStateWithLifecycle()
+    val allStalls by viewModel.allStalls.collectAsStateWithLifecycle()
+    val businessProfile by viewModel.businessProfile.collectAsStateWithLifecycle()
+    val extended = LocalExtendedColors.current
 
     var showPaymentDialog by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
@@ -83,6 +91,13 @@ fun DetailTransactionScreen(
         return
     }
 
+    val matchedStall = remember(allStalls, deposit.deposit.stallId, deposit.deposit.stallName) {
+        allStalls.find { s ->
+            (deposit.deposit.stallId != null && s.id == deposit.deposit.stallId) ||
+                s.name.equals(deposit.deposit.stallName, ignoreCase = true)
+        }
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 32.dp),
@@ -92,10 +107,11 @@ fun DetailTransactionScreen(
         item {
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.14f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 1.5.dp),
-                modifier = Modifier.fillMaxWidth()
+                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .neumorphicSurface(cornerRadius = 18.dp)
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
@@ -220,24 +236,24 @@ fun DetailTransactionScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(StatusGreen.copy(alpha = 0.1f))
+                                    .background(extended.incomeContainer.copy(alpha = 0.7f))
                                     .padding(8.dp)
                             ) {
                                 Column {
-                                    Text(text = strings.terjual, fontSize = 11.sp, color = StatusGreen)
-                                    Text(text = "${deposit.totalSold}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = StatusGreen)
+                                    Text(text = strings.terjual, fontSize = 11.sp, color = extended.incomeContent)
+                                    Text(text = "${deposit.totalSold}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = extended.incomeContent)
                                 }
                             }
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(StatusAmber.copy(alpha = 0.1f))
+                                    .background(extended.warningContainer.copy(alpha = 0.7f))
                                     .padding(8.dp)
                             ) {
                                 Column {
-                                    Text(text = strings.sisa, fontSize = 11.sp, color = StatusAmber)
-                                    Text(text = "${deposit.totalRemaining}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = StatusAmber)
+                                    Text(text = strings.sisa, fontSize = 11.sp, color = extended.warningContent)
+                                    Text(text = "${deposit.totalRemaining}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = extended.warningContent)
                                 }
                             }
                         }
@@ -265,12 +281,13 @@ fun DetailTransactionScreen(
                             }
 
                             Column(horizontalAlignment = Alignment.End) {
-                                Text(text = strings.sisaTagihanLapak, fontSize = 12.sp, color = if (deposit.remainingBill > 0) StatusRed else StatusGreen)
+                                val remColor = if (deposit.remainingBill > 0) extended.expenseContent else extended.incomeContent
+                                Text(text = strings.sisaTagihanLapak, fontSize = 12.sp, color = remColor)
                                 Text(
                                     text = FormatUtils.formatRupiah(deposit.remainingBill),
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (deposit.remainingBill > 0) StatusRed else StatusGreen
+                                    color = remColor
                                 )
                             }
                         }
@@ -308,6 +325,27 @@ fun DetailTransactionScreen(
                             .testTag("detail_add_payment_button")
                     )
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                ModernPrimaryButton(
+                    text = if (isEnglish) "Send Receipt to Stall WhatsApp" else "Kirim Nota ke WhatsApp",
+                    icon = ModernIcons.Share2,
+                    onClick = {
+                        val msg = PricingUtils.buildWhatsAppRecapText(
+                            businessName = businessProfile.displayName,
+                            deposit = deposit,
+                            isEnglish = isEnglish
+                        )
+                        PricingUtils.shareViaWhatsApp(context, msg, matchedStall?.phone)
+                    },
+                    height = 46.dp,
+                    gradientColors = listOf(Color(0xFF15803D), Color(0xFF16A34A)),
+                    shadowColor = Color(0xFF15803D),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("detail_whatsapp_recap_button")
+                )
             }
 
             // 3. Itemized Food Details Section (Section 8)
@@ -323,8 +361,11 @@ fun DetailTransactionScreen(
         items(deposit.items, key = { "det_item_${it.id}" }) { item ->
             Card(
                 shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth()
+                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .neumorphicSurface(cornerRadius = 12.dp, elevationScale = 0.7f)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Row(
@@ -379,8 +420,11 @@ fun DetailTransactionScreen(
             items(deposit.payments, key = { "det_pay_${it.id}" }) { payment ->
                 Card(
                     shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    modifier = Modifier.fillMaxWidth()
+                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .neumorphicSurface(cornerRadius = 12.dp, elevationScale = 0.7f)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -394,7 +438,7 @@ fun DetailTransactionScreen(
                                 text = FormatUtils.formatRupiah(payment.amountPaid),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
-                                color = StatusGreen
+                                color = extended.incomeContent
                             )
                             Text(
                                 text = "${FormatUtils.formatDateDisplay(payment.paymentDate, isEnglish)} • ${strings.metodePrefix} ${localizePaymentMethod(payment.paymentMethod, strings)}",

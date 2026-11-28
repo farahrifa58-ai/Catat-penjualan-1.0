@@ -28,6 +28,12 @@ class UserPreferences private constructor(context: Context) {
     private val _lastBackupTime = MutableStateFlow(prefs.getLong("last_backup_timestamp", 0L))
     val lastBackupTime: StateFlow<Long> = _lastBackupTime.asStateFlow()
 
+    private val _lastSyncTime = MutableStateFlow(prefs.getLong("last_sync_timestamp", 0L))
+    val lastSyncTime: StateFlow<Long> = _lastSyncTime.asStateFlow()
+
+    private val _hasPendingSync = MutableStateFlow(prefs.getBoolean("has_pending_sync", false))
+    val hasPendingSync: StateFlow<Boolean> = _hasPendingSync.asStateFlow()
+
     private val _businessProfile = MutableStateFlow(loadBusinessProfile())
     val businessProfile: StateFlow<BusinessProfile> = _businessProfile.asStateFlow()
 
@@ -79,6 +85,16 @@ class UserPreferences private constructor(context: Context) {
     fun setLastBackupTime(timestamp: Long) {
         prefs.edit().putLong("last_backup_timestamp", timestamp).apply()
         _lastBackupTime.value = timestamp
+    }
+
+    fun setLastSyncTime(timestamp: Long) {
+        prefs.edit().putLong("last_sync_timestamp", timestamp).apply()
+        _lastSyncTime.value = timestamp
+    }
+
+    fun setHasPendingSync(pending: Boolean) {
+        prefs.edit().putBoolean("has_pending_sync", pending).apply()
+        _hasPendingSync.value = pending
     }
 
     fun saveBusinessProfile(profile: BusinessProfile) {

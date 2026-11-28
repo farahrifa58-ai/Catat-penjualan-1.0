@@ -83,6 +83,7 @@
         "localId": { "type": "integer", "description": "Stable numeric ID matching document ID" },
         "name": { "type": "string", "description": "Stall name" },
         "address": { "type": "string", "description": "Stall address" },
+        "phone": { "type": "string", "description": "Optional WhatsApp phone number of stall owner" },
         "notes": { "type": "string", "description": "Optional notes" },
         "photoUri": { "type": "string", "description": "Optional image URI" },
         "commissionPerItem": { "type": "number", "description": "Default stall commission deduction per item (Rp)" },
