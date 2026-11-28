@@ -10,9 +10,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -41,6 +43,7 @@ import com.example.ui.screens.ExpenseScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.MenuScreen
+import com.example.ui.screens.PosterGeneratorScreen
 import com.example.ui.screens.SalesScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SplashScreen
@@ -64,7 +67,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
         )
         setContent {
             val activity = this
@@ -77,6 +81,18 @@ class MainActivity : ComponentActivity() {
             val authState by authViewModel.authState.collectAsStateWithLifecycle()
             val isDarkTheme = themeMode == AppThemeMode.DARK
             val strings = TranslationHelper.get(language)
+
+            // Sync system bars live whenever Light / Dark mode toggles
+            LaunchedEffect(isDarkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+                    navigationBarStyle = if (isDarkTheme) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    }
+                )
+            }
 
             var showSplash by rememberSaveable { mutableStateOf(true) }
 
@@ -132,14 +148,12 @@ fun CatatJualanApp(
 
     val isTrialExpired by viewModel.isTrialExpired.collectAsStateWithLifecycle()
 
-    // Listen for toast/snackbar messages
     LaunchedEffect(Unit) {
         viewModel.userMessage.collect { message ->
             snackbarHostState.showSnackbar(message)
         }
     }
 
-    // Periodic check for trial expiration (every 30 seconds)
     LaunchedEffect(Unit) {
         while (true) {
             viewModel.checkTrialStatus()
@@ -147,7 +161,6 @@ fun CatatJualanApp(
         }
     }
 
-    // Show locking dialog when trial period has ended
     if (viewModel.isTrial && isTrialExpired) {
         com.example.ui.components.TrialExpiredDialog(strings = strings)
     }
@@ -162,6 +175,7 @@ fun CatatJualanApp(
             ScreenDestination.DETAIL_TRANSAKSI -> viewModel.navigateTo(ScreenDestination.RIWAYAT)
             ScreenDestination.LAPAK -> viewModel.navigateTo(ScreenDestination.PENGATURAN)
             ScreenDestination.ATUR_HARGA -> viewModel.navigateTo(ScreenDestination.PENGATURAN)
+            ScreenDestination.POSTER_PROMOSI -> viewModel.navigateTo(ScreenDestination.BERANDA)
             else -> viewModel.navigateTo(ScreenDestination.BERANDA)
         }
     }
@@ -173,10 +187,13 @@ fun CatatJualanApp(
         ScreenDestination.TUTORIAL,
         ScreenDestination.DETAIL_TRANSAKSI,
         ScreenDestination.ATUR_HARGA,
-        ScreenDestination.LAPAK
+        ScreenDestination.LAPAK,
+        ScreenDestination.POSTER_PROMOSI
     )
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
             AppTopBar(
                 currentScreen = currentScreen,
@@ -191,11 +208,15 @@ fun CatatJualanApp(
                         ScreenDestination.DETAIL_TRANSAKSI -> viewModel.navigateTo(ScreenDestination.RIWAYAT)
                         ScreenDestination.LAPAK -> viewModel.navigateTo(ScreenDestination.PENGATURAN)
                         ScreenDestination.ATUR_HARGA -> viewModel.navigateTo(ScreenDestination.PENGATURAN)
+                        ScreenDestination.POSTER_PROMOSI -> viewModel.navigateTo(ScreenDestination.BERANDA)
                         else -> viewModel.navigateTo(ScreenDestination.BERANDA)
                     }
                 },
                 onOpenSettings = {
                     viewModel.navigateTo(ScreenDestination.PENGATURAN)
+                },
+                onToggleTheme = {
+                    viewModel.toggleThemeMode()
                 }
             )
         },
@@ -214,6 +235,7 @@ fun CatatJualanApp(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
                 .padding(innerPadding)
         ) {
             Crossfade(targetState = currentScreen, label = "ScreenTransition") { screen ->
@@ -241,6 +263,7 @@ fun CatatJualanApp(
                         viewModel = viewModel,
                         onNavigateBack = { viewModel.navigateTo(ScreenDestination.RIWAYAT) }
                     )
+                    ScreenDestination.POSTER_PROMOSI -> PosterGeneratorScreen(viewModel = viewModel)
                 }
             }
         }

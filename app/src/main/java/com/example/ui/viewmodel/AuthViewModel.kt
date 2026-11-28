@@ -285,7 +285,7 @@ class AuthViewModel(
                 AuthViewModel(
                     appContext = appCtx,
                     authRepository = AuthLicenseRepository(appCtx),
-                    preferences = UserPreferences(appCtx)
+                    preferences = UserPreferences.getInstance(appCtx)
                 )
             }
         }

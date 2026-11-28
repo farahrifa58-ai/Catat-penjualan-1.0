@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -36,8 +37,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.AppStrings
-import com.example.ui.theme.NeuHighlightDark
-import com.example.ui.theme.NeuHighlightLight
+import com.example.ui.theme.LocalExtendedColors
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.viewmodel.ScreenDestination
 
 data class NavItem(
@@ -95,18 +96,19 @@ fun AppBottomBar(
         )
     }
 
-    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
+    val isDark = LocalIsDarkTheme.current
+    val extended = LocalExtendedColors.current
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
-        shadowElevation = 10.dp,
+        shadowElevation = 8.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             HorizontalDivider(
                 thickness = 1.dp,
-                color = (if (isDark) NeuHighlightDark else NeuHighlightLight).copy(alpha = 0.7f)
+                color = extended.cardBorder
             )
             Row(
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -120,7 +122,7 @@ fun AppBottomBar(
                     val isSelected = currentScreen == item.destination
                     val indicatorColor by animateColorAsState(
                         targetValue = if (isSelected) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.18f else 0.12f)
+                            if (isDark) extended.incomeContainer else MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
                         } else {
                             Color.Transparent
                         },
@@ -131,7 +133,7 @@ fun AppBottomBar(
                         targetValue = if (isSelected) {
                             MaterialTheme.colorScheme.primary
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                            MaterialTheme.colorScheme.onSurfaceVariant
                         },
                         animationSpec = tween(200),
                         label = "NavContentColor"
@@ -157,18 +159,8 @@ fun AppBottomBar(
                             modifier = Modifier
                                 .width(52.dp)
                                 .height(30.dp)
-                                .then(
-                                    if (isSelected) {
-                                        Modifier.neumorphicSurface(
-                                            cornerRadius = 15.dp,
-                                            containerColor = indicatorColor,
-                                            pressed = true,
-                                            elevationScale = 0.5f
-                                        )
-                                    } else {
-                                        Modifier
-                                    }
-                                )
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(indicatorColor)
                         ) {
                             Icon(
                                 imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,

@@ -50,6 +50,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -283,7 +285,72 @@ fun SettingsScreen(
             )
         }
 
-        // 3. Kartu Tema & Bahasa
+        // 3. Sakelar Cepat Tema Gelap / Terang (Real-time & Permanen)
+        item {
+            Card(
+                onClick = { viewModel.toggleThemeMode() },
+                shape = CardShape2XL,
+                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .neumorphicSurface(cornerRadius = 18.dp, elevationScale = 0.85f)
+                    .testTag("settings_quick_theme_switch_card")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(IconContainerShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                    ) {
+                        Icon(
+                            imageVector = if (isDarkTheme) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
+                            contentDescription = strings.temaTampilan,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (isEnglish) "Dark Mode" else "Tema Gelap (Dark Mode)",
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (isDarkTheme) {
+                                if (isEnglish) "Soft Forest Dark is active" else "Soft Forest Dark sedang aktif"
+                            } else {
+                                if (isEnglish) "Soft Emerald Daylight is active" else "Soft Emerald Daylight sedang aktif"
+                            },
+                            fontSize = 11.5.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = isDarkTheme,
+                        onCheckedChange = { checked ->
+                            viewModel.setThemeMode(if (checked) AppThemeMode.DARK else AppThemeMode.LIGHT)
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                            checkedTrackColor = MaterialTheme.colorScheme.primary
+                        ),
+                        modifier = Modifier.testTag("settings_dark_mode_switch")
+                    )
+                }
+            }
+        }
+
+        // 4. Kartu Tema & Bahasa
         item {
             SettingsMenuCard(
                 icon = Icons.Outlined.Palette,

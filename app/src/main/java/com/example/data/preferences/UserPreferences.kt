@@ -15,9 +15,9 @@ enum class AppThemeMode {
     DARK
 }
 
-class UserPreferences(context: Context) {
+class UserPreferences private constructor(context: Context) {
     private val prefs: SharedPreferences =
-        context.getSharedPreferences("catat_jualan_prefs", Context.MODE_PRIVATE)
+        context.applicationContext.getSharedPreferences("catat_jualan_prefs", Context.MODE_PRIVATE)
 
     private val _language = MutableStateFlow(loadLanguage())
     val language: StateFlow<AppLanguage> = _language.asStateFlow()
@@ -71,6 +71,11 @@ class UserPreferences(context: Context) {
         _themeMode.value = mode
     }
 
+    fun toggleThemeMode() {
+        val next = if (_themeMode.value == AppThemeMode.DARK) AppThemeMode.LIGHT else AppThemeMode.DARK
+        setThemeMode(next)
+    }
+
     fun setLastBackupTime(timestamp: Long) {
         prefs.edit().putLong("last_backup_timestamp", timestamp).apply()
         _lastBackupTime.value = timestamp
@@ -104,5 +109,16 @@ class UserPreferences(context: Context) {
 
     fun markCustomStallTemplateV2Applied(userId: String) {
         prefs.edit().putBoolean("has_applied_custom_stall_template_v2_$userId", true).apply()
+    }
+
+    companion object {
+        @Volatile
+        private var INSTANCE: UserPreferences? = null
+
+        fun getInstance(context: Context): UserPreferences {
+            return INSTANCE ?: synchronized(this) {
+                INSTANCE ?: UserPreferences(context.applicationContext).also { INSTANCE = it }
+            }
+        }
     }
 }

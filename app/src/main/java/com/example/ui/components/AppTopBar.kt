@@ -14,16 +14,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -32,10 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.AppStrings
 import com.example.model.BusinessProfile
-import com.example.ui.theme.EmeraldDarkGradientEnd
-import com.example.ui.theme.EmeraldDarkGradientStart
-import com.example.ui.theme.EmeraldGradientEnd
-import com.example.ui.theme.EmeraldGradientStart
+import com.example.ui.theme.LocalExtendedColors
+import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.viewmodel.ScreenDestination
 
 @Composable
@@ -45,6 +43,7 @@ fun AppTopBar(
     strings: AppStrings,
     onNavigateBack: () -> Unit,
     onOpenSettings: () -> Unit,
+    onToggleTheme: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isSubScreen = currentScreen in listOf(
@@ -54,25 +53,22 @@ fun AppTopBar(
         ScreenDestination.DETAIL_TRANSAKSI,
         ScreenDestination.ATUR_HARGA,
         ScreenDestination.LAPAK,
-        ScreenDestination.PENGELUARAN
+        ScreenDestination.PENGELUARAN,
+        ScreenDestination.POSTER_PROMOSI
     )
 
-    val isDark = MaterialTheme.colorScheme.background.red < 0.2f
-    val headerBrush = if (isDark) {
-        Brush.horizontalGradient(listOf(EmeraldDarkGradientStart.copy(alpha = 0.85f), EmeraldDarkGradientEnd.copy(alpha = 0.72f)))
-    } else {
-        Brush.horizontalGradient(listOf(EmeraldGradientStart, EmeraldGradientEnd))
-    }
+    val isDark = LocalIsDarkTheme.current
+    val extended = LocalExtendedColors.current
+    val topBarBg = extended.topBarContainer
+    val topBarFg = extended.topBarContent
 
     val iconOption = businessProfile.iconOption
     val colorOption = businessProfile.colorOption
 
     Surface(
-        color = Color.Transparent,
-        shadowElevation = 4.dp,
-        modifier = modifier
-            .fillMaxWidth()
-            .background(headerBrush)
+        color = topBarBg,
+        shadowElevation = 3.dp,
+        modifier = modifier.fillMaxWidth()
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -91,7 +87,7 @@ fun AppTopBar(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = strings.kembali,
-                        tint = Color.White
+                        tint = topBarFg
                     )
                 }
             } else {
@@ -102,7 +98,7 @@ fun AppTopBar(
                         .size(38.dp)
                         .clip(iconShape)
                         .background(colorOption.backgroundColor)
-                        .border(1.2.dp, Color.White.copy(alpha = 0.45f), iconShape)
+                        .border(1.2.dp, topBarFg.copy(alpha = 0.42f), iconShape)
                         .testTag("topbar_business_icon")
                 ) {
                     Icon(
@@ -132,10 +128,11 @@ fun AppTopBar(
                         ScreenDestination.MENU -> "${strings.menu} & ${strings.lapak}"
                         ScreenDestination.LAPAK -> strings.manajemenLapak
                         ScreenDestination.ATUR_HARGA -> strings.aturHargaPerLapak
+                        ScreenDestination.POSTER_PROMOSI -> "Buat Poster Promosi"
                     },
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp,
-                    color = Color.White,
+                    color = topBarFg,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("topbar_title")
@@ -145,12 +142,27 @@ fun AppTopBar(
                     Text(
                         text = businessProfile.tagline,
                         fontSize = 11.sp,
-                        color = Color.White.copy(alpha = 0.86f),
+                        color = topBarFg.copy(alpha = 0.84f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("topbar_business_tagline")
                     )
                 }
+            }
+
+            // Quick real-time Light/Dark theme switch right in header
+            IconButton(
+                onClick = onToggleTheme,
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("topbar_theme_toggle_button")
+            ) {
+                Icon(
+                    imageVector = if (isDark) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+                    contentDescription = if (isDark) strings.temaTerangSingkat else strings.temaGelapSingkat,
+                    tint = topBarFg,
+                    modifier = Modifier.size(21.dp)
+                )
             }
 
             if (!isSubScreen) {
@@ -163,7 +175,7 @@ fun AppTopBar(
                     Icon(
                         imageVector = ModernIcons.SettingsGear,
                         contentDescription = strings.pengaturan,
-                        tint = Color.White,
+                        tint = topBarFg,
                         modifier = Modifier.size(22.dp)
                     )
                 }

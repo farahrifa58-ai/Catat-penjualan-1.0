@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.AppStrings
+import com.example.ui.theme.LocalIsDarkTheme
 import kotlinx.coroutines.delay
 
 @Composable
@@ -38,31 +40,36 @@ fun SplashScreen(
     onTimeout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val scale = remember { Animatable(0.7f) }
-    val alpha = remember { Animatable(0f) }
+    val scale = remember { Animatable(0.75f) }
+    val isDark = LocalIsDarkTheme.current
 
     LaunchedEffect(Unit) {
         scale.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 800)
+            animationSpec = tween(durationMillis = 700)
         )
-        alpha.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 600)
-        )
-        delay(1400) // Display splash for ~1.8 seconds total
+        delay(1200)
         onTimeout()
     }
 
-    // Background hijau campur putih yang sejuk, bersih, dan elegan
-    val gradientBackground = Brush.verticalGradient(
-        colors = listOf(
-            Color(0xFFE8F5E9), // Hijau mint lembut
-            Color(0xFFFFFFFF), // Putih bersih di tengah
-            Color(0xFFF0F8F2),
-            Color(0xFFDCEEE1)  // Aksen hijau lembut di bawah
+    val gradientBackground = if (isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xFF0E1512),
+                Color(0xFF12261F),
+                Color(0xFF0E1512)
+            )
         )
-    )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xFFE6EFEA),
+                Color(0xFFF2F6F4),
+                Color(0xFFFFFFFF),
+                Color(0xFFE6EFEA)
+            )
+        )
+    }
 
     Box(
         contentAlignment = Alignment.Center,
@@ -75,7 +82,6 @@ fun SplashScreen(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.padding(24.dp)
         ) {
-            // Logo / Icon Aplikasi
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
@@ -83,7 +89,7 @@ fun SplashScreen(
                     .size(110.dp)
                     .shadow(elevation = 8.dp, shape = RoundedCornerShape(28.dp))
                     .clip(RoundedCornerShape(28.dp))
-                    .background(Color.White)
+                    .background(if (isDark) Color(0xFF16201C) else Color.White)
                     .padding(8.dp)
             ) {
                 Image(
@@ -97,23 +103,21 @@ fun SplashScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Tulisan Catat Jualan
             Text(
                 text = strings.appName,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF1E5E3A), // Hijau alami tegas
+                color = if (isDark) Color(0xFFECFDF5) else Color(0xFF15654B),
                 letterSpacing = 0.5.sp
             )
 
             Spacer(modifier = Modifier.height(6.dp))
 
-            // Tulisan by Rafline Dev
             Text(
                 text = "by ${strings.developerRafline}",
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = Color(0xFF3F6B4F)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             Spacer(modifier = Modifier.height(4.dp))
@@ -128,7 +132,6 @@ fun SplashScreen(
             }
         }
 
-        // Tagline di bagian bawah
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier
@@ -138,7 +141,7 @@ fun SplashScreen(
             Text(
                 text = strings.splashTagline,
                 fontSize = 12.sp,
-                color = Color(0xFF5A7B67),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.Medium
             )
         }

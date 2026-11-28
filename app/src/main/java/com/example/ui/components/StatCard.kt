@@ -28,6 +28,7 @@ fun StatCard(
     value: String,
     icon: ImageVector,
     iconTint: Color,
+    iconContainerColor: Color? = null,
     containerColor: Color = MaterialTheme.colorScheme.surface,
     compact: Boolean = false,
     subtitle: String? = null,
@@ -44,7 +45,7 @@ fun StatCard(
             cornerRadius = radius,
             containerColor = containerColor,
             accentBorderColor = accentBorderColor,
-            elevationScale = if (compact) 0.75f else 0.9f
+            elevationScale = if (compact) 0.7f else 0.85f
         )
     ) {
         Column(
@@ -52,7 +53,7 @@ fun StatCard(
                 .fillMaxWidth()
                 .padding(
                     horizontal = if (compact) 10.dp else 13.dp,
-                    vertical = if (compact) 9.dp else 12.dp
+                    vertical = if (compact) 10.dp else 12.dp
                 )
         ) {
             Row(
@@ -61,26 +62,28 @@ fun StatCard(
                 PastelIconContainer(
                     icon = icon,
                     accentColor = iconTint,
-                    size = if (compact) 26.dp else 34.dp,
-                    iconSize = if (compact) 14.dp else 17.dp,
+                    containerColor = iconContainerColor,
+                    size = if (compact) 28.dp else 34.dp,
+                    iconSize = if (compact) 15.dp else 17.dp,
                     cornerRadius = if (compact) 8.dp else 11.dp
                 )
-                Spacer(modifier = Modifier.width(if (compact) 6.dp else 9.dp))
+                Spacer(modifier = Modifier.width(if (compact) 7.dp else 9.dp))
                 Text(
                     text = title,
-                    fontSize = if (compact) 10.5.sp else 11.5.sp,
-                    letterSpacing = (-0.2).sp,
+                    fontSize = if (compact) 11.sp else 11.5.sp,
+                    letterSpacing = (-0.1).sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     softWrap = false,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
             }
-            Spacer(modifier = Modifier.height(if (compact) 5.dp else 8.dp))
+            Spacer(modifier = Modifier.height(if (compact) 6.dp else 8.dp))
             Text(
                 text = value,
-                fontSize = if (compact) 14.sp else 16.5.sp,
+                fontSize = if (compact) 14.5.sp else 16.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = valueColor ?: MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -91,7 +94,7 @@ fun StatCard(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    fontSize = 10.sp,
+                    fontSize = 10.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

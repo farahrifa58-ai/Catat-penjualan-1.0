@@ -55,7 +55,8 @@ enum class ScreenDestination {
     PENGELUARAN,
     TENTANG,
     TUTORIAL,
-    DETAIL_TRANSAKSI
+    DETAIL_TRANSAKSI,
+    POSTER_PROMOSI
 }
 
 class MainViewModel(
@@ -216,6 +217,10 @@ class MainViewModel(
 
     fun setThemeMode(mode: AppThemeMode) {
         preferences.setThemeMode(mode)
+    }
+
+    fun toggleThemeMode() {
+        preferences.toggleThemeMode()
     }
 
     fun updateBusinessProfile(
@@ -811,7 +816,7 @@ class MainViewModel(
                     appContext = appCtx,
                     userId = userId,
                     repository = FirestoreAppRepository(appCtx, userId),
-                    preferences = UserPreferences(appCtx)
+                    preferences = UserPreferences.getInstance(appCtx)
                 )
             }
         }

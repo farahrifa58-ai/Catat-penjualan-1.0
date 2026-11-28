@@ -52,6 +52,9 @@ import com.example.ui.components.PastelIconContainer
 import com.example.ui.components.PaymentStatusChip
 import com.example.ui.components.StatCard
 import com.example.ui.components.neumorphicSurface
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import com.example.ui.theme.LocalExtendedColors
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusBlue
 import com.example.ui.theme.StatusGreen
@@ -237,8 +240,10 @@ fun HomeScreen(
                 }
 
                 // Baris 1 (2 kartu utama): Total Tagihan Setoran & Untung Bersih
+                val extended = LocalExtendedColors.current
                 val isProfitPositive = summary.netProfit >= 0.0
-                val netProfitColor = if (isProfitPositive) StatusGreen else StatusRed
+                val netProfitColor = if (isProfitPositive) extended.incomeContent else extended.expenseContent
+                val netProfitBg = if (isProfitPositive) extended.incomeContainer else extended.expenseContainer
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -248,7 +253,8 @@ fun HomeScreen(
                         value = FormatUtils.formatRupiah(summary.totalRevenue),
                         subtitle = if (isEnglish) "Net receivable from stalls" else "Hak bersih dari semua lapak",
                         icon = ModernIcons.Coins,
-                        iconTint = MaterialTheme.colorScheme.primary,
+                        iconTint = extended.incomeContent,
+                        iconContainerColor = extended.incomeContainer,
                         valueColor = MaterialTheme.colorScheme.primary,
                         accentBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
                         compact = false,
@@ -262,6 +268,7 @@ fun HomeScreen(
                         subtitle = "HPP ${FormatUtils.formatRupiah(summary.totalCogs)}",
                         icon = ModernIcons.TrendingUp,
                         iconTint = netProfitColor,
+                        iconContainerColor = netProfitBg,
                         valueColor = netProfitColor,
                         accentBorderColor = netProfitColor.copy(alpha = 0.28f),
                         compact = false,
@@ -282,7 +289,8 @@ fun HomeScreen(
                         title = strings.dikirim,
                         value = FormatUtils.formatNumber(summary.totalSent),
                         icon = ModernIcons.TruckOutline,
-                        accentColor = MaterialTheme.colorScheme.primary,
+                        accentColor = extended.infoContent,
+                        containerColor = extended.infoContainer,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("stat_card_sent")
@@ -291,7 +299,8 @@ fun HomeScreen(
                         title = strings.terjual,
                         value = FormatUtils.formatNumber(summary.totalSold),
                         icon = ModernIcons.ShoppingBag,
-                        accentColor = StatusGreen,
+                        accentColor = extended.incomeContent,
+                        containerColor = extended.incomeContainer,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("stat_card_sold")
@@ -300,7 +309,8 @@ fun HomeScreen(
                         title = strings.sisa,
                         value = FormatUtils.formatNumber(summary.totalRemaining),
                         icon = ModernIcons.AlertTriangle,
-                        accentColor = StatusAmber,
+                        accentColor = extended.warningContent,
+                        containerColor = extended.warningContainer,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("stat_card_remaining")
@@ -318,8 +328,9 @@ fun HomeScreen(
                         title = if (isEnglish) "Received (Paid)" else "Sudah Diterima (Lunas)",
                         value = FormatUtils.formatRupiah(summary.totalCashReceived),
                         icon = ModernIcons.Wallet,
-                        iconTint = StatusBlue,
-                        valueColor = StatusBlue,
+                        iconTint = extended.infoContent,
+                        iconContainerColor = extended.infoContainer,
+                        valueColor = extended.infoContent,
                         compact = true,
                         modifier = Modifier
                             .weight(1f)
@@ -329,13 +340,81 @@ fun HomeScreen(
                         title = if (isEnglish) "Unpaid Balance" else "Sisa Tagihan (Belum Bayar)",
                         value = FormatUtils.formatRupiah(summary.totalReceivable),
                         icon = ModernIcons.SalesOutline,
-                        iconTint = if (summary.totalReceivable > 0) StatusAmber else StatusGreen,
-                        valueColor = if (summary.totalReceivable > 0) StatusAmber else StatusGreen,
+                        iconTint = if (summary.totalReceivable > 0) extended.expenseContent else extended.incomeContent,
+                        iconContainerColor = if (summary.totalReceivable > 0) extended.expenseContainer else extended.incomeContainer,
+                        valueColor = if (summary.totalReceivable > 0) extended.expenseContent else extended.incomeContent,
                         compact = true,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("stat_card_receivable")
                     )
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Kartu Pintasan: Buat Poster Promosi (1 Klik Jadi Poster)
+                Card(
+                    onClick = { viewModel.navigateTo(ScreenDestination.POSTER_PROMOSI) },
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .neumorphicSurface(
+                            cornerRadius = 16.dp,
+                            accentBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.30f),
+                            elevationScale = 0.8f
+                        )
+                        .testTag("home_poster_promosi_card")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 11.dp)
+                    ) {
+                        PastelIconContainer(
+                            icon = Icons.Outlined.AutoAwesome,
+                            accentColor = extended.incomeContent,
+                            containerColor = extended.incomeContainer,
+                            size = 40.dp,
+                            iconSize = 19.dp,
+                            cornerRadius = 11.dp
+                        )
+                        Spacer(modifier = Modifier.width(11.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isEnglish) "Create Promo Poster" else "Buat Poster Promosi",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (isEnglish) "1-click poster of today's menu & stalls for WA/IG" else "1 klik jadi poster menu & lokasi lapak hari ini",
+                                fontSize = 11.5.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(extended.inactivePillContainer)
+                        ) {
+                            Icon(
+                                imageVector = ModernIcons.ChevronRight,
+                                contentDescription = "Buat Poster Promosi",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -350,7 +429,7 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .neumorphicSurface(
                             cornerRadius = 16.dp,
-                            accentBorderColor = StatusAmber.copy(alpha = 0.25f),
+                            accentBorderColor = extended.expenseContent.copy(alpha = 0.25f),
                             elevationScale = 0.8f
                         )
                         .testTag("home_expense_shortcut_card")
@@ -363,7 +442,8 @@ fun HomeScreen(
                     ) {
                         PastelIconContainer(
                             icon = ModernIcons.WalletCards,
-                            accentColor = StatusRed,
+                            accentColor = extended.expenseContent,
+                            containerColor = extended.expenseContainer,
                             size = 40.dp,
                             iconSize = 19.dp,
                             cornerRadius = 11.dp
@@ -396,7 +476,7 @@ fun HomeScreen(
                             modifier = Modifier
                                 .size(30.dp)
                                 .clip(RoundedCornerShape(9.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                                .background(extended.inactivePillContainer)
                         ) {
                             Icon(
                                 imageVector = ModernIcons.ChevronRight,
@@ -883,6 +963,7 @@ private fun HomeQuantityMiniCard(
     value: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     accentColor: Color,
+    containerColor: Color? = null,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -905,6 +986,7 @@ private fun HomeQuantityMiniCard(
             PastelIconContainer(
                 icon = icon,
                 accentColor = accentColor,
+                containerColor = containerColor,
                 size = 30.dp,
                 iconSize = 15.dp,
                 cornerRadius = 9.dp

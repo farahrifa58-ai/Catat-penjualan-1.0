@@ -1814,12 +1814,22 @@ fun AddEditStallFullDialog(
                     )
                 }
 
-                // Alamat Lapak
+                // Alamat / Lokasi Singkat Lapak (Opsional — otomatis tampil di Poster Promosi jika diisi)
                 OutlinedTextField(
                     value = address,
                     onValueChange = { address = it },
-                    label = { Text(strings.alamatLapak) },
-                    placeholder = { Text(strings.lokasiJalanLapakHint) },
+                    label = {
+                        Text(
+                            if (isEnglish) "Short Stall Address / Location (Optional)"
+                            else "Alamat / Lokasi Singkat Lapak (Opsional)"
+                        )
+                    },
+                    placeholder = {
+                        Text(
+                            if (isEnglish) "e.g. Front of Main Gate, Jl. Pemuda No. 12"
+                            else "Contoh: Depan Gerbang SMAN 1, Jl. Pemuda No. 12"
+                        )
+                    },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
