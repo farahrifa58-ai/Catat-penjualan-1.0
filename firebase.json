@@ -1,7 +1,7 @@
 {
   "firestore": [
     {
-      "database": "ai-studio-android-catatpen-cf472042-55ff-44a5-b652-c184d047d844",
+      "database": "ai-studio-android-catatpen-0d543e85-90f3-4027-9df6-1803af1a4e4e",
       "rules": "firestore.rules"
     }
   ],

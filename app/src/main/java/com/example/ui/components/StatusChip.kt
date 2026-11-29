@@ -15,9 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.AppStrings
 import com.example.model.PaymentStatus
-import com.example.ui.theme.StatusAmber
-import com.example.ui.theme.StatusGreen
-import com.example.ui.theme.StatusRed
+import com.example.ui.theme.LocalExtendedColors
 
 @Composable
 fun PaymentStatusChip(
@@ -25,17 +23,18 @@ fun PaymentStatusChip(
     strings: AppStrings,
     modifier: Modifier = Modifier
 ) {
-    val (label, accentColor) = when (status) {
-        PaymentStatus.PAID_IN_FULL -> strings.statusLunas to StatusGreen
-        PaymentStatus.PARTIALLY_PAID -> strings.statusDibayarSebagian to StatusAmber
-        PaymentStatus.UNPAID -> strings.statusBelumLunas to StatusRed
+    val extended = LocalExtendedColors.current
+    val (label, accentColor, bgColor) = when (status) {
+        PaymentStatus.PAID_IN_FULL -> Triple(strings.statusLunas, extended.incomeContent, extended.incomeContainer)
+        PaymentStatus.PARTIALLY_PAID -> Triple(strings.statusDibayarSebagian, extended.warningContent, extended.warningContainer)
+        PaymentStatus.UNPAID -> Triple(strings.statusBelumLunas, extended.expenseContent, extended.expenseContainer)
     }
 
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(50))
-            .background(accentColor.copy(alpha = 0.13f))
-            .border(1.dp, accentColor.copy(alpha = 0.25f), RoundedCornerShape(50))
+            .background(bgColor)
+            .border(0.8.dp, accentColor.copy(alpha = 0.28f), RoundedCornerShape(50))
             .padding(horizontal = 10.dp, vertical = 4.dp)
     ) {
         Text(
@@ -56,17 +55,18 @@ fun ConditionStatusChip(
     strings: AppStrings,
     modifier: Modifier = Modifier
 ) {
-    val (label, accentColor) = if (isComplete) {
-        strings.statusAlokasiSisaLengkap to StatusGreen
+    val extended = LocalExtendedColors.current
+    val (label, accentColor, bgColor) = if (isComplete) {
+        Triple(strings.statusAlokasiSisaLengkap, extended.incomeContent, extended.incomeContainer)
     } else {
-        strings.statusAlokasiSisaBelumLengkap to StatusAmber
+        Triple(strings.statusAlokasiSisaBelumLengkap, extended.warningContent, extended.warningContainer)
     }
 
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(50))
-            .background(accentColor.copy(alpha = 0.13f))
-            .border(1.dp, accentColor.copy(alpha = 0.25f), RoundedCornerShape(50))
+            .background(bgColor)
+            .border(0.8.dp, accentColor.copy(alpha = 0.28f), RoundedCornerShape(50))
             .padding(horizontal = 9.dp, vertical = 3.dp)
     ) {
         Text(

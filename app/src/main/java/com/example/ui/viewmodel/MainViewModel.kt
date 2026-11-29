@@ -27,6 +27,7 @@ import com.example.model.AppLanguage
 import com.example.model.AppStrings
 import com.example.model.BusinessProfile
 import com.example.model.DepositWithDetails
+import com.example.model.ExpenseTemplate
 import com.example.model.TranslationHelper
 import com.example.util.AppConfig
 import com.example.util.FormatUtils
@@ -82,6 +83,7 @@ class MainViewModel(
     val lastBackupTime: StateFlow<Long> = preferences.lastBackupTime
     val lastSyncTime: StateFlow<Long> = preferences.lastSyncTime
     val hasPendingSync: StateFlow<Boolean> = preferences.hasPendingSync
+    val expenseTemplates: StateFlow<List<ExpenseTemplate>> = preferences.expenseTemplates
 
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
@@ -571,11 +573,52 @@ class MainViewModel(
                         _selectedDepositForDetail.value = null
                         _currentScreen.value = ScreenDestination.RIWAYAT
                     }
+                    if (_selectedDepositForSales.value?.deposit?.id == depositId) {
+                        _selectedDepositForSales.value = null
+                    }
                     _userMessage.emit(strings.setoranBerhasilDihapus)
                 }
                 .onFailure { err ->
                     _userMessage.emit(err.message ?: "Gagal menghapus setoran")
                 }
+        }
+    }
+
+    fun cancelStallDepositsForDate(
+        stallName: String,
+        depositIds: List<Long>,
+        onComplete: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            if (depositIds.isEmpty()) return@launch
+            var deletedCount = 0
+            var lastError: Throwable? = null
+            depositIds.distinct().forEach { depId ->
+                repository.deleteDeposit(depId)
+                    .onSuccess {
+                        deletedCount++
+                        if (_selectedDepositForDetail.value?.deposit?.id == depId) {
+                            _selectedDepositForDetail.value = null
+                        }
+                        if (_selectedDepositForSales.value?.deposit?.id == depId) {
+                            _selectedDepositForSales.value = null
+                        }
+                    }
+                    .onFailure { err ->
+                        lastError = err
+                    }
+            }
+            if (deletedCount > 0) {
+                val msg = if (language.value == AppLanguage.ENGLISH) {
+                    "Delivery for $stallName cancelled"
+                } else {
+                    "Setoran untuk lapak $stallName berhasil dibatalkan"
+                }
+                _userMessage.emit(msg)
+                onComplete()
+            } else {
+                _userMessage.emit(lastError?.message ?: "Gagal membatalkan setoran")
+            }
         }
     }
 
@@ -899,11 +942,87 @@ class MainViewModel(
         }
     }
 
+    fun updateExpense(
+        expense: ExpenseEntity,
+        onSuccess: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            if (expense.title.isBlank() || expense.amount <= 0) return@launch
+            val validCategory = if (expense.category == ExpenseCategory.MODAL) {
+                ExpenseCategory.MODAL
+            } else {
+                ExpenseCategory.OPERASIONAL
+            }
+            val clean = expense.copy(
+                title = expense.title.trim(),
+                category = validCategory,
+                notes = expense.notes.trim()
+            )
+            repository.updateExpense(clean)
+                .onSuccess {
+                    val msg = if (language.value == AppLanguage.ENGLISH) {
+                        "Expense \"${clean.title}\" updated"
+                    } else {
+                        "Pengeluaran \"${clean.title}\" berhasil diperbarui"
+                    }
+                    _userMessage.emit(msg)
+                    onSuccess()
+                }
+                .onFailure { err ->
+                    _userMessage.emit(err.message ?: "Gagal memperbarui pengeluaran")
+                }
+        }
+    }
+
     fun deleteExpense(id: Long) {
         viewModelScope.launch {
             repository.deleteExpense(id)
                 .onSuccess { _userMessage.emit(strings.msgPengeluaranDihapus) }
                 .onFailure { err -> _userMessage.emit(err.message ?: "Gagal menghapus pengeluaran") }
+        }
+    }
+
+    // === Routine Expense Template Management ===
+    fun addExpenseTemplate(
+        title: String,
+        category: String,
+        defaultAmount: Double,
+        defaultNotes: String = ""
+    ) {
+        if (title.isBlank()) return
+        preferences.addExpenseTemplate(title, category, defaultAmount, defaultNotes)
+        viewModelScope.launch {
+            val msg = if (language.value == AppLanguage.ENGLISH) {
+                "Template \"${title.trim()}\" added"
+            } else {
+                "Template \"${title.trim()}\" berhasil ditambahkan"
+            }
+            _userMessage.emit(msg)
+        }
+    }
+
+    fun updateExpenseTemplate(template: ExpenseTemplate) {
+        if (template.title.isBlank()) return
+        preferences.updateExpenseTemplate(template)
+        viewModelScope.launch {
+            val msg = if (language.value == AppLanguage.ENGLISH) {
+                "Template \"${template.title.trim()}\" updated"
+            } else {
+                "Template \"${template.title.trim()}\" berhasil diperbarui"
+            }
+            _userMessage.emit(msg)
+        }
+    }
+
+    fun deleteExpenseTemplate(id: String) {
+        preferences.deleteExpenseTemplate(id)
+        viewModelScope.launch {
+            val msg = if (language.value == AppLanguage.ENGLISH) {
+                "Template deleted"
+            } else {
+                "Template pengeluaran dihapus"
+            }
+            _userMessage.emit(msg)
         }
     }
 

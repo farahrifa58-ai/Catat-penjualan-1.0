@@ -69,8 +69,10 @@ import com.example.ui.theme.NeuShadowLight
 import com.example.util.FormatUtils
 
 /**
- * Clean elevated card surface tuned for Soft Emerald Daylight (#FFFFFF + #DCE5E0 border)
- * and Soft Forest Dark (#16201C + #24332D border).
+ * Soft Elevated Modern Material 3 surface (NOT Neumorphism):
+ * - Rounded corners (default 16.dp)
+ * - Subtle real shadow elevation (3.dp–4.dp)
+ * - Very thin 0.8.dp border (#2E3A36 in Soft Slate Dark, #DDE6E1 in Soft Warm Alabaster)
  */
 fun Modifier.neumorphicSurface(
     cornerRadius: Dp = 16.dp,
@@ -81,50 +83,43 @@ fun Modifier.neumorphicSurface(
 ): Modifier = composed {
     val isDark = LocalIsDarkTheme.current
     val extended = LocalExtendedColors.current
+    val shape = RoundedCornerShape(cornerRadius)
     val fill = containerColor ?: MaterialTheme.colorScheme.surface
     val borderColor = if (accentBorderColor != null) {
-        if (isDark) accentBorderColor.copy(alpha = maxOf(accentBorderColor.alpha, 0.52f))
-        else accentBorderColor
+        if (isDark) accentBorderColor.copy(alpha = accentBorderColor.alpha.coerceIn(0.32f, 0.50f))
+        else accentBorderColor.copy(alpha = accentBorderColor.alpha.coerceIn(0.28f, 0.45f))
     } else {
         extended.cardBorder
     }
+    val borderWidth = if (accentBorderColor != null) 0.9.dp else 0.8.dp
     val shadowColor = if (isDark) NeuShadowDark else NeuShadowLight
-
-    this.drawBehind {
-        val radiusPx = cornerRadius.toPx()
-        val cr = CornerRadius(radiusPx, radiusPx)
-
-        if (!pressed && elevationScale > 0f) {
-            val offsetY = (2.dp.toPx()) * elevationScale
-            drawRoundRect(
-                color = shadowColor.copy(alpha = if (isDark) 0.55f else 0.50f),
-                topLeft = Offset(0f, offsetY),
-                size = Size(size.width, size.height),
-                cornerRadius = cr
-            )
-        }
-
-        // Crisp card body
-        drawRoundRect(
-            color = fill,
-            topLeft = Offset.Zero,
-            size = size,
-            cornerRadius = cr
-        )
-
-        // Subtle crisp 1dp border (high legibility on all brightness levels in Dark Mode)
-        drawRoundRect(
-            color = borderColor,
-            topLeft = Offset.Zero,
-            size = size,
-            cornerRadius = cr,
-            style = Stroke(width = if (accentBorderColor != null) 1.25.dp.toPx() else 1.dp.toPx())
-        )
+    val targetElevation = if (pressed || elevationScale <= 0f) {
+        0.dp
+    } else {
+        (3.5f * elevationScale.coerceIn(0.5f, 1.2f)).dp
     }
+
+    this
+        .then(
+            if (targetElevation > 0.dp) {
+                Modifier.shadow(
+                    elevation = targetElevation,
+                    shape = shape,
+                    ambientColor = shadowColor.copy(alpha = if (isDark) 0.36f else 0.14f),
+                    spotColor = shadowColor.copy(alpha = if (isDark) 0.44f else 0.16f)
+                )
+            } else {
+                Modifier
+            }
+        )
+        .clip(shape)
+        .background(fill)
+        .border(width = borderWidth, color = borderColor, shape = shape)
 }
 
 /**
- * Reusable Soft Emerald Card container with zero native Material shadow clipping.
+ * Reusable Soft Elevated Card (Modern Material 3) with subtle real elevation shadow
+ * and crisp 0.8.dp hairline border.
  */
 @Composable
 fun NeumorphicCard(
@@ -135,30 +130,44 @@ fun NeumorphicCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val isDark = LocalIsDarkTheme.current
+    val extended = LocalExtendedColors.current
     val shape = RoundedCornerShape(cornerRadius)
+    val borderColor = if (accentBorderColor != null) {
+        if (isDark) accentBorderColor.copy(alpha = accentBorderColor.alpha.coerceIn(0.32f, 0.50f))
+        else accentBorderColor.copy(alpha = accentBorderColor.alpha.coerceIn(0.28f, 0.45f))
+    } else {
+        extended.cardBorder
+    }
+    val borderStroke = BorderStroke(
+        width = if (accentBorderColor != null) 0.9.dp else 0.8.dp,
+        color = borderColor
+    )
+    val shadowColor = if (isDark) NeuShadowDark else NeuShadowLight
+    val elevatedModifier = modifier.shadow(
+        elevation = 3.5.dp,
+        shape = shape,
+        ambientColor = shadowColor.copy(alpha = if (isDark) 0.36f else 0.14f),
+        spotColor = shadowColor.copy(alpha = if (isDark) 0.44f else 0.16f)
+    )
+
     if (onClick != null) {
         Card(
             onClick = onClick,
             shape = shape,
-            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+            colors = CardDefaults.cardColors(containerColor = containerColor),
+            border = borderStroke,
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp, pressedElevation = 0.dp),
-            modifier = modifier.neumorphicSurface(
-                cornerRadius = cornerRadius,
-                containerColor = containerColor,
-                accentBorderColor = accentBorderColor
-            ),
+            modifier = elevatedModifier,
             content = content
         )
     } else {
         Card(
             shape = shape,
-            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+            colors = CardDefaults.cardColors(containerColor = containerColor),
+            border = borderStroke,
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            modifier = modifier.neumorphicSurface(
-                cornerRadius = cornerRadius,
-                containerColor = containerColor,
-                accentBorderColor = accentBorderColor
-            ),
+            modifier = elevatedModifier,
             content = content
         )
     }

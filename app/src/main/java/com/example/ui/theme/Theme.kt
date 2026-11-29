@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.Density
 data class CatatJualanExtendedColors(
     val isDark: Boolean,
     val cardBorder: Color,
+    val surfaceElevated: Color,
     val topBarContainer: Color,
     val topBarContent: Color,
     val inactivePillContainer: Color,
@@ -38,6 +39,7 @@ data class CatatJualanExtendedColors(
 private val LightExtendedColors = CatatJualanExtendedColors(
     isDark = false,
     cardBorder = GreenOutlineLight,
+    surfaceElevated = GreenSurfaceElevatedLight,
     topBarContainer = TopBarLightBg,
     topBarContent = TopBarLightContent,
     inactivePillContainer = GreenSecondaryContainerLight,
@@ -59,6 +61,7 @@ private val LightExtendedColors = CatatJualanExtendedColors(
 private val DarkExtendedColors = CatatJualanExtendedColors(
     isDark = true,
     cardBorder = GreenOutlineDark,
+    surfaceElevated = GreenSurfaceElevatedDark,
     topBarContainer = TopBarDarkBg,
     topBarContent = TopBarDarkContent,
     inactivePillContainer = GreenSecondaryContainerDark,
@@ -100,7 +103,11 @@ private val LightColorScheme = lightColorScheme(
     surfaceVariant = GreenSurfaceVariantLight,
     onSurfaceVariant = GreenOnSurfaceVariantLight,
     outline = GreenOutlineLight,
-    outlineVariant = GreenOutlineLight
+    outlineVariant = GreenOutlineLight,
+    error = ExpenseIconLight,
+    onError = Color.White,
+    errorContainer = ExpenseBgLight,
+    onErrorContainer = ExpenseIconLight
 )
 
 private val DarkColorScheme = darkColorScheme(
@@ -123,7 +130,11 @@ private val DarkColorScheme = darkColorScheme(
     surfaceVariant = GreenSurfaceVariantDark,
     onSurfaceVariant = GreenOnSurfaceVariantDark,
     outline = GreenOutlineDark,
-    outlineVariant = GreenOutlineDark
+    outlineVariant = GreenOutlineDark,
+    error = ExpenseIconDark,
+    onError = Color(0xFF2A1212),
+    errorContainer = ExpenseBgDark,
+    onErrorContainer = ExpenseIconDark
 )
 
 @Composable

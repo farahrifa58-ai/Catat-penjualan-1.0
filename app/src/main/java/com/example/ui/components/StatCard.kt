@@ -36,7 +36,7 @@ fun StatCard(
     accentBorderColor: Color? = null,
     modifier: Modifier = Modifier
 ) {
-    val radius = if (compact) 15.dp else 17.dp
+    val radius = 16.dp
     Card(
         shape = RoundedCornerShape(radius),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
@@ -45,7 +45,7 @@ fun StatCard(
             cornerRadius = radius,
             containerColor = containerColor,
             accentBorderColor = accentBorderColor,
-            elevationScale = if (compact) 0.7f else 0.85f
+            elevationScale = if (compact) 0.88f else 1.05f
         )
     ) {
         Column(

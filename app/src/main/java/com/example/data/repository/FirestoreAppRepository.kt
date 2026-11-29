@@ -928,6 +928,42 @@ class FirestoreAppRepository(
         }
     }
 
+    suspend fun updateExpense(expense: ExpenseEntity): Result<Unit> {
+        val docId = "exp_${expense.id}"
+        val path = "users/$userId/expenses/$docId"
+        return try {
+            requireOwnerUid()
+            val normalizedCategory = if (expense.category == ExpenseCategory.MODAL) {
+                ExpenseCategory.MODAL
+            } else {
+                ExpenseCategory.OPERASIONAL
+            }
+            val clean = expense.copy(
+                title = expense.title.trim(),
+                category = normalizedCategory,
+                amount = expense.amount.coerceAtLeast(0.0),
+                date = expense.date.trim(),
+                notes = expense.notes.trim()
+            )
+            appDao?.insertExpense(clean)
+            val updates = mapOf(
+                "title" to clean.title,
+                "category" to normalizedCategory,
+                "amount" to clean.amount,
+                "date" to clean.date,
+                "notes" to clean.notes,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            awaitOfflineSafeWrite(expensesCol.document(docId).update(updates))
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun deleteExpense(expenseId: Long): Result<Unit> {
         val path = "users/$userId/expenses/exp_$expenseId"
         return try {

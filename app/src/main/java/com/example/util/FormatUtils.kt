@@ -93,4 +93,17 @@ object FormatUtils {
             isoDate
         }
     }
+
+    fun formatDateTimeFull(isoDate: String, createdAtMillis: Long, isEnglish: Boolean = false): String {
+        val fullDate = formatDateDisplay(isoDate, isEnglish)
+        if (createdAtMillis <= 0L) return fullDate
+        return try {
+            val locale = if (isEnglish) Locale.ENGLISH else idLocale
+            val timeFormatter = SimpleDateFormat("HH:mm", locale)
+            val timePart = timeFormatter.format(Date(createdAtMillis))
+            if (isEnglish) "$fullDate • $timePart" else "$fullDate • Pukul $timePart"
+        } catch (_: Exception) {
+            fullDate
+        }
+    }
 }

@@ -29,6 +29,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
@@ -39,6 +42,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -76,6 +80,7 @@ import com.example.ui.components.PastelIconContainer
 import com.example.ui.components.PaymentStatusChip
 import com.example.ui.components.SoftDeleteButton
 import com.example.ui.components.neumorphicSurface
+import com.example.ui.theme.LocalExtendedColors
 import com.example.ui.theme.StatusAmber
 import com.example.ui.theme.StatusBlue
 import com.example.ui.theme.StatusGreen
@@ -99,6 +104,11 @@ data class DraftDepositItem(
     val needsPriceInput: Boolean = false
 )
 
+private data class CancelStallDepositTarget(
+    val stallName: String,
+    val depositIds: List<Long>
+)
+
 @Composable
 fun DepositScreen(
     viewModel: MainViewModel,
@@ -120,6 +130,8 @@ fun DepositScreen(
     var openedStallId by remember { mutableStateOf<Long?>(null) }
     var notes by remember { mutableStateOf("") }
     var isHolidayMode by remember { mutableStateOf(false) }
+    var stallToCancelDeposit by remember { mutableStateOf<CancelStallDepositTarget?>(null) }
+    val extended = LocalExtendedColors.current
 
     LaunchedEffect(preselectedStallForDeposit) {
         if (preselectedStallForDeposit != null) {
@@ -350,24 +362,32 @@ fun DepositScreen(
                         val dateDeposits = allDeposits.filter {
                             it.deposit.stallId == stall.id && it.deposit.date == dateText
                         }
+                        val activeNonHolidayDeposits = dateDeposits.filter { !it.isHoliday }
                         val todayHoliday = dateDeposits.any { it.isHoliday }
-                        val pendingDep = dateDeposits.firstOrNull { !it.isHoliday && !it.isSaleRecorded }
-                        val completedDep = dateDeposits.firstOrNull { !it.isHoliday && it.isSaleRecorded }
+                        val pendingDep = activeNonHolidayDeposits.firstOrNull { !it.isSaleRecorded }
+                        val completedDep = activeNonHolidayDeposits.firstOrNull { it.isSaleRecorded }
                         val stallPhotoModel = remember(stall.photoUri) {
                             ImageStorageHelper.resolvePhotoModel(stall.photoUri)
                         }
 
                         val accentColor = when {
-                            todayHoliday -> StatusAmber
-                            pendingDep != null -> StatusBlue
-                            completedDep != null -> StatusGreen
+                            todayHoliday -> extended.warningContent
+                            pendingDep != null -> extended.infoContent
+                            completedDep != null -> extended.incomeContent
                             else -> MaterialTheme.colorScheme.primary
                         }
 
+                        val accentContainerColor = when {
+                            todayHoliday -> extended.warningContainer
+                            pendingDep != null -> extended.infoContainer
+                            completedDep != null -> extended.incomeContainer
+                            else -> MaterialTheme.colorScheme.primaryContainer
+                        }
+
                         val accentBorder = when {
-                            pendingDep != null -> StatusBlue.copy(alpha = 0.45f)
-                            completedDep != null -> StatusGreen.copy(alpha = 0.45f)
-                            todayHoliday -> StatusAmber.copy(alpha = 0.45f)
+                            pendingDep != null -> extended.infoContent.copy(alpha = 0.36f)
+                            completedDep != null -> extended.incomeContent.copy(alpha = 0.36f)
+                            todayHoliday -> extended.warningContent.copy(alpha = 0.36f)
                             else -> null
                         }
 
@@ -399,7 +419,7 @@ fun DepositScreen(
                                 .neumorphicSurface(
                                     cornerRadius = 16.dp,
                                     accentBorderColor = accentBorder,
-                                    elevationScale = 0.8f
+                                    elevationScale = 0.95f
                                 )
                                 .testTag("stall_select_${stall.id}")
                         ) {
@@ -421,7 +441,7 @@ fun DepositScreen(
                                                 .size(42.dp)
                                                 .clip(RoundedCornerShape(11.dp))
                                                 .border(
-                                                    1.dp,
+                                                    0.8.dp,
                                                     accentColor.copy(alpha = 0.25f),
                                                     RoundedCornerShape(11.dp)
                                                 )
@@ -430,6 +450,7 @@ fun DepositScreen(
                                         PastelIconContainer(
                                             icon = if (todayHoliday) ModernIcons.UmbrellaHoliday else ModernIcons.Store,
                                             accentColor = accentColor,
+                                            containerColor = accentContainerColor,
                                             size = 42.dp,
                                             iconSize = 19.dp,
                                             cornerRadius = 11.dp
@@ -468,14 +489,14 @@ fun DepositScreen(
                                         val (statusLabel, statusColor, statusBg) = when {
                                             todayHoliday -> Triple(
                                                 strings.lapakLiburLabel,
-                                                StatusAmber,
-                                                StatusAmber.copy(alpha = 0.14f)
+                                                extended.warningContent,
+                                                extended.warningContainer
                                             )
                                             pendingDep != null -> Triple(
                                                 if (isEnglish) "On Consignment • ${pendingDep.totalSent} pcs"
                                                 else "Sedang Dititipkan • ${pendingDep.totalSent} pcs",
-                                                StatusBlue,
-                                                StatusBlue.copy(alpha = 0.13f)
+                                                extended.infoContent,
+                                                extended.infoContainer
                                             )
                                             completedDep != null -> {
                                                 val payTag = if (completedDep.paymentStatus == PaymentStatus.PAID_IN_FULL) {
@@ -485,14 +506,14 @@ fun DepositScreen(
                                                 }
                                                 Triple(
                                                     if (isEnglish) "Completed • $payTag" else "Selesai • $payTag",
-                                                    StatusGreen,
-                                                    StatusGreen.copy(alpha = 0.13f)
+                                                    extended.incomeContent,
+                                                    extended.incomeContainer
                                                 )
                                             }
                                             else -> Triple(
                                                 if (isEnglish) "Not Delivered" else "Belum Setor",
                                                 MaterialTheme.colorScheme.onSurfaceVariant,
-                                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f)
                                             )
                                         }
 
@@ -522,7 +543,7 @@ fun DepositScreen(
                                             modifier = Modifier
                                                 .size(34.dp)
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f))
+                                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f))
                                                 .clickable {
                                                     isHolidayMode = false
                                                     notes = ""
@@ -544,7 +565,7 @@ fun DepositScreen(
                                             modifier = Modifier
                                                 .size(30.dp)
                                                 .clip(RoundedCornerShape(9.dp))
-                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                                                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f))
                                         ) {
                                             Icon(
                                                 imageVector = ModernIcons.ChevronRight,
@@ -565,19 +586,19 @@ fun DepositScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(StatusBlue.copy(alpha = 0.09f))
+                                            .background(extended.infoContainer.copy(alpha = 0.65f))
                                             .padding(horizontal = 10.dp, vertical = 7.dp)
                                     ) {
                                         Text(
                                             text = if (isEnglish) "Tap to enter sales & remaining qty" else "Ketuk kartu untuk input hasil penjualan",
                                             fontSize = 11.5.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = StatusBlue
+                                            color = extended.infoContent
                                         )
                                         Icon(
                                             imageVector = ModernIcons.ChevronRight,
                                             contentDescription = null,
-                                            tint = StatusBlue,
+                                            tint = extended.infoContent,
                                             modifier = Modifier.size(15.dp)
                                         )
                                     }
@@ -589,7 +610,7 @@ fun DepositScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(StatusGreen.copy(alpha = 0.09f))
+                                            .background(extended.incomeContainer.copy(alpha = 0.65f))
                                             .padding(horizontal = 10.dp, vertical = 7.dp)
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
@@ -602,14 +623,14 @@ fun DepositScreen(
                                                 text = "Tagihan: ${FormatUtils.formatRupiah(completedDep.totalBill)}",
                                                 fontSize = 12.5.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                color = StatusGreen
+                                                color = extended.incomeContent
                                             )
                                         }
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Box(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(9.dp))
-                                                .background(StatusGreen)
+                                                .background(MaterialTheme.colorScheme.primary)
                                                 .clickable {
                                                     val msg = PricingUtils.buildWhatsAppRecapText(
                                                         businessName = businessProfile.displayName,
@@ -625,7 +646,7 @@ fun DepositScreen(
                                                 Icon(
                                                     imageVector = ModernIcons.Share2,
                                                     contentDescription = "Kirim Nota WA",
-                                                    tint = Color.White,
+                                                    tint = MaterialTheme.colorScheme.onPrimary,
                                                     modifier = Modifier.size(13.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(5.dp))
@@ -633,10 +654,53 @@ fun DepositScreen(
                                                     text = if (isEnglish) "Send WA" else "Nota WA",
                                                     fontSize = 11.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = Color.White
+                                                    color = MaterialTheme.colorScheme.onPrimary
                                                 )
                                             }
                                         }
+                                    }
+                                }
+
+                                // Secondary soft-red "Batalkan Setoran" button for Sedang Dititipkan / Selesai
+                                if (pendingDep != null || completedDep != null) {
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    val cancelShape = RoundedCornerShape(10.dp)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(38.dp)
+                                            .clip(cancelShape)
+                                            .background(extended.expenseContainer.copy(alpha = 0.85f))
+                                            .border(
+                                                width = 0.8.dp,
+                                                color = extended.expenseContent.copy(alpha = 0.35f),
+                                                shape = cancelShape
+                                            )
+                                            .clickable {
+                                                stallToCancelDeposit = CancelStallDepositTarget(
+                                                    stallName = stall.name,
+                                                    depositIds = activeNonHolidayDeposits.map { it.deposit.id }
+                                                )
+                                            }
+                                            .padding(horizontal = 12.dp)
+                                            .testTag("deposit_cancel_button_${stall.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = ModernIcons.XClose,
+                                            contentDescription = null,
+                                            tint = extended.expenseContent,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (isEnglish) "Cancel Delivery" else "Batalkan Setoran",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = extended.expenseContent,
+                                            maxLines = 1
+                                        )
                                     }
                                 }
                             }
@@ -1501,5 +1565,64 @@ fun DepositScreen(
                 }
             }
         }
+    }
+
+    val cancelTarget = stallToCancelDeposit
+    if (cancelTarget != null) {
+        AlertDialog(
+            onDismissRequest = { stallToCancelDeposit = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(20.dp),
+            title = {
+                Text(
+                    text = if (isEnglish) "Cancel Delivery" else "Batalkan Setoran",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 17.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            text = {
+                Text(
+                    text = if (isEnglish) {
+                        "Cancel and withdraw delivery for stall ${cancelTarget.stallName}? Delivery and sales recap data for this stall on the selected date will be removed and status will return to Not Delivered."
+                    } else {
+                        "Batalkan dan tarik kembali setoran untuk lapak ${cancelTarget.stallName}? Data pengiriman dan rekap penjualan lapak ini pada tanggal tersebut akan dihapus dan status kembali ke Belum Setor."
+                    },
+                    fontSize = 13.5.sp,
+                    lineHeight = 20.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.cancelStallDepositsForDate(
+                            stallName = cancelTarget.stallName,
+                            depositIds = cancelTarget.depositIds
+                        )
+                        stallToCancelDeposit = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = extended.expenseContent,
+                        contentColor = if (extended.isDark) Color(0xFF1F0E0E) else Color.White
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.testTag("confirm_cancel_deposit_button")
+                ) {
+                    Text(
+                        text = if (isEnglish) "Yes, Cancel" else "Batalkan Setoran",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { stallToCancelDeposit = null }) {
+                    Text(
+                        text = strings.batal,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        )
     }
 }
