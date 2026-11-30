@@ -124,6 +124,9 @@ interface AppDao {
     @Update
     suspend fun updateDeposit(deposit: DepositEntity)
 
+    @Query("UPDATE deposits SET stallName = :newName WHERE stallId = :stallId")
+    suspend fun updateDepositsStallName(stallId: Long, newName: String)
+
     @Query("DELETE FROM deposits WHERE id = :id")
     suspend fun deleteDepositById(id: Long)
 

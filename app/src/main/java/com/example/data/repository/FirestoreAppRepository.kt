@@ -265,6 +265,27 @@ class FirestoreAppRepository(
                 updates["photoUri"] = FieldValue.delete()
             }
             awaitOfflineSafeWrite(stallsCol.document(docId).update(updates))
+            if (cleanStall.name.isNotBlank()) {
+                appDao?.updateDepositsStallName(cleanStall.id, cleanStall.name)
+                val relatedDeposits = getQueryDocsOfflineSafe(
+                    depositsCol.whereEqualTo("stallId", cleanStall.id)
+                ).filter { doc -> doc.getString("stallName") != cleanStall.name }
+                if (relatedDeposits.isNotEmpty()) {
+                    relatedDeposits.chunked(400).forEach { chunk ->
+                        val depBatch = db.batch()
+                        chunk.forEach { doc ->
+                            depBatch.update(
+                                doc.reference,
+                                mapOf(
+                                    "stallName" to cleanStall.name,
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            )
+                        }
+                        awaitOfflineSafeWrite(depBatch.commit())
+                    }
+                }
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

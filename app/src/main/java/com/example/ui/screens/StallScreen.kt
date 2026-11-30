@@ -271,21 +271,21 @@ fun StallScreen(
 
                             Spacer(modifier = Modifier.height(8.dp))
 
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                // Left: Status Toggle Switch
                                 Row(
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
-                                        text = strings.statusPrefix,
+                                        text = "${strings.statusPrefix} ${if (stall.isActive) strings.aktif else strings.nonaktif}",
                                         fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    Spacer(modifier = Modifier.width(8.dp))
                                     Switch(
                                         checked = stall.isActive,
                                         onCheckedChange = { viewModel.toggleStallActive(stall) },
@@ -296,23 +296,26 @@ fun StallScreen(
                                     )
                                 }
 
-                                // Right: Detail & Harga, Edit, Delete buttons
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
                                     OutlinedButton(
                                         onClick = { detailStall = stall },
                                         shape = RoundedCornerShape(10.dp),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                                         modifier = Modifier
+                                            .weight(1f)
                                             .height(36.dp)
                                             .testTag("stall_detail_button_${stall.id}")
                                     ) {
                                         Text(
-                                            text = if (isEnglish) "Prices" else "Harga",
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.Bold
+                                            text = if (isEnglish) "Prices & Commission" else "Harga & Komisi",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
 

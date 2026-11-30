@@ -32,7 +32,11 @@ class AppRepository(private val appDao: AppDao) {
     }
 
     suspend fun updateStall(stall: StallEntity) = withContext(Dispatchers.IO) {
-        appDao.updateStall(stall)
+        val cleanName = stall.name.trim()
+        appDao.updateStall(stall.copy(name = cleanName))
+        if (cleanName.isNotBlank()) {
+            appDao.updateDepositsStallName(stall.id, cleanName)
+        }
     }
 
     suspend fun deleteStall(id: Long) = withContext(Dispatchers.IO) {

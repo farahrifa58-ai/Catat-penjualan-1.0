@@ -159,34 +159,38 @@ fun PosterGeneratorScreen(
         val menuMap = allMenuItems.associateBy { it.id }
         val dateDeposits = allDeposits
             .filter { it.deposit.date == selectedDate && !it.isHoliday && it.items.isNotEmpty() }
-            .sortedBy { it.deposit.stallName.lowercase() }
 
         // Group deposits by stall so multiple deliveries to same stall merge cleanly
-        val grouped = linkedMapOf<String, Pair<String, MutableList<PosterMenuLine>>>()
+        val grouped = linkedMapOf<String, Triple<String, String, MutableList<PosterMenuLine>>>()
         for (dep in dateDeposits) {
             val stallEntity = dep.deposit.stallId?.let { stallMap[it] }
-            val stallName = dep.deposit.stallName.ifBlank { stallEntity?.name ?: "Lapak" }
+                ?: allStalls.firstOrNull { it.name.equals(dep.deposit.stallName.trim(), ignoreCase = true) }
+            val stallName = stallEntity?.name?.takeIf { it.isNotBlank() }
+                ?: dep.deposit.stallName.ifBlank { "Lapak" }
             val stallAddress = stallEntity?.address?.trim() ?: ""
-            val entry = grouped.getOrPut(stallName) { stallAddress to mutableListOf() }
+            val groupKey = stallEntity?.id?.let { "id_$it" } ?: "name_${stallName.lowercase()}"
+            val entry = grouped.getOrPut(groupKey) { Triple(stallName, stallAddress, mutableListOf()) }
             for (item in dep.items) {
                 val qty = if (dep.isSaleRecorded && item.remainingQty > 0) item.remainingQty else item.quantitySent
                 if (qty <= 0) continue
                 val unit = item.unit.takeIf { it.isNotBlank() }
                     ?: item.menuId?.let { menuMap[it]?.unit }?.takeIf { it.isNotBlank() }
                     ?: "porsi"
-                val existingIdx = entry.second.indexOfFirst { it.name.equals(item.menuName, ignoreCase = true) }
+                val existingIdx = entry.third.indexOfFirst { it.name.equals(item.menuName, ignoreCase = true) }
                 if (existingIdx >= 0) {
-                    val prev = entry.second[existingIdx]
-                    entry.second[existingIdx] = prev.copy(availableQty = prev.availableQty + qty)
+                    val prev = entry.third[existingIdx]
+                    entry.third[existingIdx] = prev.copy(availableQty = prev.availableQty + qty)
                 } else {
-                    entry.second.add(PosterMenuLine(name = item.menuName, availableQty = qty, unit = unit))
+                    entry.third.add(PosterMenuLine(name = item.menuName, availableQty = qty, unit = unit))
                 }
             }
         }
-        grouped.mapNotNull { (name, pair) ->
-            if (pair.second.isEmpty()) null
-            else PosterStallBlock(stallName = name, stallAddress = pair.first, items = pair.second)
-        }
+        grouped.values
+            .filter { it.third.isNotEmpty() }
+            .sortedBy { it.first.lowercase() }
+            .map { (name, address, items) ->
+                PosterStallBlock(stallName = name, stallAddress = address, items = items)
+            }
     }
 
     val dateDisplay = remember(selectedDate, isEnglish) {

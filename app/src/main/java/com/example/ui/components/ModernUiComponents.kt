@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -679,7 +681,7 @@ fun SoftEditButton(
 
     Box(
         contentAlignment = Alignment.Center,
-        modifier = (if (label == null) modifier.size(size) else modifier.height(size))
+        modifier = (if (label == null) modifier.requiredSize(size) else modifier.requiredHeight(size))
             .clip(shape)
             .background(extended.editContainer)
             .border(1.dp, extended.editContent.copy(alpha = 0.25f), shape)
@@ -724,7 +726,7 @@ fun SoftDeleteButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .size(size)
+            .requiredSize(size)
             .clip(shape)
             .background(extended.deleteContainer)
             .border(1.dp, extended.deleteContent.copy(alpha = 0.25f), shape)
