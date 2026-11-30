@@ -741,8 +741,11 @@ fun MenuScreen(
 
     // Dialog: Add / Edit Menu Makanan (Simplified: HPP Modal + Harga Jual Konsumen)
     if (showAddEditMenuDialog) {
+        val freshEditingMenu = editingMenuItem?.let { target ->
+            menuItems.find { it.id == target.id } ?: target
+        }
         AddEditMenuFullDialog(
-            item = editingMenuItem,
+            item = freshEditingMenu,
             stalls = stalls,
             allPrices = allPrices,
             strings = strings,
@@ -751,15 +754,15 @@ fun MenuScreen(
             onSave = { name, hpp, unit, consumerPrice, photoUri, selectedStallIds, removedStallIds ->
                 val stallPriceMap = selectedStallIds.associateWith { stallId ->
                     val stall = stalls.find { it.id == stallId }
-                    val existing = editingMenuItem?.let { existingMenu ->
+                    val existing = freshEditingMenu?.let { existingMenu ->
                         allPrices.find { it.stallId == stallId && it.menuId == existingMenu.id }
                     }
                     val effectiveComm = existing?.customCommission ?: (stall?.commissionPerItem ?: 0.0)
                     (consumerPrice - effectiveComm).coerceAtLeast(0.0)
                 }
-                if (editingMenuItem != null) {
+                if (freshEditingMenu != null) {
                     viewModel.updateMenuItemFull(
-                        item = editingMenuItem!!.copy(
+                        item = freshEditingMenu.copy(
                             name = name,
                             hpp = hpp,
                             price = consumerPrice,
@@ -879,9 +882,6 @@ fun MenuScreen(
             isEnglish = isEnglish,
             onDismiss = { detailStall = null },
             onSaveStallInfoAndCommission = { newPhone, newComm ->
-                if (newPhone != freshStall.phone) {
-                    viewModel.updateStall(freshStall.copy(phone = newPhone, commissionPerItem = newComm))
-                }
                 viewModel.updateStallCommission(freshStall.copy(phone = newPhone), newComm)
             },
             onSaveCustomCommission = { menuId, customComm, resolvedPrice ->
@@ -904,8 +904,11 @@ fun MenuScreen(
 
     // Dialog: Add / Edit Lapak (With Potongan Komisi Lapak)
     if (showAddEditStallDialog) {
+        val freshEditingStall = editingStall?.let { target ->
+            stalls.find { it.id == target.id } ?: target
+        }
         AddEditStallFullDialog(
-            stall = editingStall,
+            stall = freshEditingStall,
             activeMenus = activeMenus,
             allPrices = allPrices,
             strings = strings,
@@ -914,7 +917,7 @@ fun MenuScreen(
             onSave = { name, address, phone, notes, photoUri, commissionPerItem, selectedMenuIds, removedMenuIds ->
                 val selectedPrices = selectedMenuIds.associateWith { menuId ->
                     val menu = activeMenus.find { it.id == menuId }
-                    val existing = editingStall?.let { st ->
+                    val existing = freshEditingStall?.let { st ->
                         allPrices.find { it.stallId == st.id && it.menuId == menuId }
                     }
                     val effectiveComm = existing?.customCommission ?: commissionPerItem
@@ -924,9 +927,9 @@ fun MenuScreen(
                         existing?.price ?: 0.0
                     }
                 }
-                if (editingStall != null) {
+                if (freshEditingStall != null) {
                     viewModel.updateStallWithProducts(
-                        stall = editingStall!!.copy(
+                        stall = freshEditingStall.copy(
                             name = name,
                             address = address,
                             phone = phone,

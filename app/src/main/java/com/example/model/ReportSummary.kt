@@ -84,6 +84,8 @@ data class ReportSummary(
             }
 
             targetDeposits.forEach { d ->
+                if (d.isHoliday) return@forEach
+
                 val stallName = if (d.deposit.stallName.isNotBlank()) d.deposit.stallName else defaultStallName
                 val stallPerf = stallMap.getOrPut(stallName) {
                     MutableStallPerformance(stallName, 0, 0, 0, 0.0, 0.0, mutableMapOf())
@@ -97,9 +99,13 @@ data class ReportSummary(
 
                 d.items.forEach { item ->
                     if (filterMenuName == null || item.menuName.equals(filterMenuName, ignoreCase = true)) {
-                        sent += item.quantitySent
-                        sold += item.quantitySold
-                        remaining += item.remainingQty
+                        val itemSent = item.quantitySent.coerceAtLeast(0)
+                        val itemSold = item.quantitySold.coerceIn(0, itemSent)
+                        val itemRemaining = (itemSent - itemSold).coerceAtLeast(0)
+
+                        sent += itemSent
+                        sold += itemSold
+                        remaining += itemRemaining
                         revenue += item.subtotalBill
                         grossConsumer += item.subtotalConsumerRevenue
                         totalComm += item.totalCommission
@@ -107,29 +113,31 @@ data class ReportSummary(
 
                         val unitHpp = (item.menuId?.let { menuById[it]?.hpp }
                             ?: menuByName[item.menuName.trim().lowercase()]?.hpp) ?: 0.0
-                        cogs += item.quantitySold * unitHpp
+                        cogs += itemSold * unitHpp
 
                         trend.revenue += item.subtotalBill
-                        trend.soldCount += item.quantitySold
+                        trend.soldCount += itemSold
 
-                        stallPerf.sent += item.quantitySent
-                        stallPerf.sold += item.quantitySold
-                        stallPerf.remaining += item.remainingQty
+                        stallPerf.sent += itemSent
+                        stallPerf.sold += itemSold
+                        stallPerf.remaining += itemRemaining
                         stallPerf.revenue += item.subtotalBill
                         stallPerf.menuSales[item.menuName] =
-                            (stallPerf.menuSales[item.menuName] ?: 0) + item.quantitySold
+                            (stallPerf.menuSales[item.menuName] ?: 0) + itemSold
 
                         val perf = menuMap.getOrPut(item.menuName) {
                             MutablePerformance(item.menuName, 0, 0, 0, 0.0)
                         }
-                        perf.sold += item.quantitySold
-                        perf.remaining += item.remainingQty
+                        perf.sold += itemSold
+                        perf.remaining += itemRemaining
                         perf.damaged += item.damagedQty
                         perf.revenue += item.subtotalBill
                     }
                 }
             }
 
+            // Always derive remaining directly from sent - sold so Sisa never drifts out of sync
+            val computedRemaining = (sent - sold).coerceAtLeast(0)
             val receivables = (revenue - cash).coerceAtLeast(0.0)
 
             val operationalExpense = expenses
@@ -140,7 +148,7 @@ data class ReportSummary(
                 .sumOf { it.amount }
             val totalExp = operationalExpense + capitalExpense
             val gross = revenue - cogs
-            val net = revenue - cogs - operationalExpense
+            val net = revenue - cogs - totalExp
 
             val performances = menuMap.values.map {
                 MenuItemPerformance(
@@ -161,7 +169,7 @@ data class ReportSummary(
                     stallName = s.name,
                     totalSent = s.sent,
                     totalSold = s.sold,
-                    totalRemaining = s.remaining,
+                    totalRemaining = (s.sent - s.sold).coerceAtLeast(0),
                     revenue = s.revenue,
                     cashReceived = s.cash,
                     receivable = (s.revenue - s.cash).coerceAtLeast(0.0),
@@ -185,7 +193,7 @@ data class ReportSummary(
             return ReportSummary(
                 totalSent = sent,
                 totalSold = sold,
-                totalRemaining = remaining,
+                totalRemaining = computedRemaining,
                 totalRevenue = revenue,
                 totalGrossConsumerRevenue = grossConsumer,
                 totalCommission = totalComm,

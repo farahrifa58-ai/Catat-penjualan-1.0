@@ -130,7 +130,10 @@ fun SalesScreen(
     var directInputItem by remember { mutableStateOf<Pair<Int, EditableSaleItem>?>(null) }
     var markAsPaid by remember { mutableStateOf(false) }
     var paymentMethod by remember { mutableStateOf("Tunai") }
-    var savedDepositForReceipt by remember { mutableStateOf<DepositWithDetails?>(null) }
+    var savedDepositIdForReceipt by remember { mutableStateOf<Long?>(null) }
+    val savedDepositForReceipt = remember(savedDepositIdForReceipt, allDeposits) {
+        savedDepositIdForReceipt?.let { targetId -> allDeposits.find { it.deposit.id == targetId } }
+    }
 
     val editableItems = remember { mutableStateListOf<EditableSaleItem>() }
 
@@ -162,7 +165,7 @@ fun SalesScreen(
         }
     }
 
-    LaunchedEffect(activeDeposit?.deposit?.id, activeDeposit?.items, allMenus) {
+    LaunchedEffect(activeDeposit?.deposit?.id, activeDeposit?.items, activeDeposit?.payments, allMenus) {
         editableItems.clear()
         markAsPaid = activeDeposit?.paymentStatus == PaymentStatus.PAID_IN_FULL
         activeDeposit?.items?.forEach { item ->
@@ -1221,7 +1224,7 @@ fun SalesScreen(
                                     paymentMethod = paymentMethod,
                                     onSuccess = { updatedDeposit ->
                                         if (updatedDeposit != null) {
-                                            savedDepositForReceipt = updatedDeposit
+                                            savedDepositIdForReceipt = updatedDeposit.deposit.id
                                         } else {
                                             openedStallId = null
                                             selectedDepositId = null
@@ -1279,7 +1282,7 @@ fun SalesScreen(
     savedDepositForReceipt?.let { savedDep ->
         AlertDialog(
             onDismissRequest = {
-                savedDepositForReceipt = null
+                savedDepositIdForReceipt = null
                 openedStallId = null
                 selectedDepositId = null
                 viewModel.clearDepositForSales()
@@ -1332,7 +1335,7 @@ fun SalesScreen(
                             isEnglish = isEnglish
                         )
                         PricingUtils.shareViaWhatsApp(context, msg, targetStallPhone)
-                        savedDepositForReceipt = null
+                        savedDepositIdForReceipt = null
                         openedStallId = null
                         selectedDepositId = null
                         viewModel.clearDepositForSales()
@@ -1351,7 +1354,7 @@ fun SalesScreen(
             dismissButton = {
                 TextButton(
                     onClick = {
-                        savedDepositForReceipt = null
+                        savedDepositIdForReceipt = null
                         openedStallId = null
                         selectedDepositId = null
                         viewModel.clearDepositForSales()

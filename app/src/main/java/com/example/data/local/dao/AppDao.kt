@@ -143,6 +143,9 @@ interface AppDao {
     @Query("DELETE FROM deposit_items WHERE depositId = :depositId")
     suspend fun deleteDepositItemsByDepositId(depositId: Long)
 
+    @Query("DELETE FROM deposit_items WHERE id = :id")
+    suspend fun deleteDepositItemById(id: Long)
+
     // === Payments ===
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPayment(payment: PaymentEntity): Long
@@ -267,6 +270,20 @@ interface AppDao {
     @Transaction
     suspend fun replacePaymentsMirror(payments: List<PaymentEntity>) {
         clearPayments()
+        if (payments.isNotEmpty()) insertPayments(payments)
+    }
+
+    @Transaction
+    suspend fun replaceDepositsBundleMirror(
+        deposits: List<DepositEntity>,
+        items: List<DepositItemEntity>,
+        payments: List<PaymentEntity>
+    ) {
+        clearPayments()
+        clearDepositItems()
+        clearDeposits()
+        if (deposits.isNotEmpty()) insertDeposits(deposits)
+        if (items.isNotEmpty()) insertDepositItems(items)
         if (payments.isNotEmpty()) insertPayments(payments)
     }
 

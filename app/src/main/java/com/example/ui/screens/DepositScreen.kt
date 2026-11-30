@@ -68,6 +68,7 @@ import coil.compose.AsyncImage
 import com.example.data.local.entity.DepositItemEntity
 import com.example.data.local.entity.StallEntity
 import com.example.model.AppLanguage
+import com.example.model.DepositWithDetails
 import com.example.model.LucideUtensilsCrossedIcon
 import com.example.model.PaymentStatus
 import com.example.model.TranslationHelper
@@ -93,6 +94,7 @@ import java.util.Calendar
 
 data class DraftDepositItem(
     val tempId: Long,
+    val existingItemId: Long = 0L,
     val menuId: Long?,
     var menuName: String,
     var priceSnapshot: Double,
@@ -120,6 +122,7 @@ fun DepositScreen(
     val isEnglish = language == AppLanguage.ENGLISH
 
     val activeMenus by viewModel.activeMenuItems.collectAsStateWithLifecycle()
+    val allStalls by viewModel.allStalls.collectAsStateWithLifecycle()
     val activeStalls by viewModel.activeStalls.collectAsStateWithLifecycle()
     val allStallPrices by viewModel.allStallPrices.collectAsStateWithLifecycle()
     val allDeposits by viewModel.allDeposits.collectAsStateWithLifecycle()
@@ -128,6 +131,7 @@ fun DepositScreen(
 
     var dateText by remember { mutableStateOf(FormatUtils.getTodayDateIso()) }
     var openedStallId by remember { mutableStateOf<Long?>(null) }
+    var editingDepositId by remember { mutableStateOf<Long?>(null) }
     var notes by remember { mutableStateOf("") }
     var isHolidayMode by remember { mutableStateOf(false) }
     var stallToCancelDeposit by remember { mutableStateOf<CancelStallDepositTarget?>(null) }
@@ -135,6 +139,7 @@ fun DepositScreen(
 
     LaunchedEffect(preselectedStallForDeposit) {
         if (preselectedStallForDeposit != null) {
+            editingDepositId = null
             openedStallId = preselectedStallForDeposit
             isHolidayMode = false
             notes = ""
@@ -142,14 +147,14 @@ fun DepositScreen(
         }
     }
 
-    val openedStall = remember(openedStallId, activeStalls) {
-        activeStalls.find { it.id == openedStallId }
+    val openedStall = remember(openedStallId, activeStalls, allStalls) {
+        activeStalls.find { it.id == openedStallId } ?: allStalls.find { it.id == openedStallId }
     }
 
     val draftItems = remember { mutableStateListOf<DraftDepositItem>() }
     val stallQuantities = remember { mutableStateMapOf<Long, MutableMap<Long, Int>>() }
 
-    fun reloadDraftItemsForStall(stall: StallEntity?) {
+    fun reloadDraftItemsForStall(stall: StallEntity?, existingDeposit: DepositWithDetails? = null) {
         if (stall == null) return
         draftItems.clear()
         val savedQtys = stallQuantities[stall.id] ?: emptyMap()
@@ -160,13 +165,27 @@ fun DepositScreen(
         } else {
             activeMenus
         }
+        val existingItems = existingDeposit?.items ?: emptyList()
+        val matchedExistingIds = mutableSetOf<Long>()
+
         menusForStall.forEachIndexed { index, m ->
             val spEntry = stallPriceEntries.find { it.menuId == m.id }
             val resolved = PricingUtils.resolve(m, stall, spEntry)
-            val initialQty = savedQtys[m.id] ?: 0
+            val matchedExisting = existingItems.find {
+                it.menuId == m.id || (it.menuId == null && it.menuName.equals(m.name.trim(), ignoreCase = true))
+            }
+            if (matchedExisting != null) {
+                matchedExistingIds.add(matchedExisting.id)
+            }
+            val initialQty = if (existingDeposit != null) {
+                savedQtys[m.id] ?: matchedExisting?.quantitySent ?: 0
+            } else {
+                savedQtys[m.id] ?: 0
+            }
             draftItems.add(
                 DraftDepositItem(
                     tempId = index.toLong(),
+                    existingItemId = matchedExisting?.id ?: 0L,
                     menuId = m.id,
                     menuName = m.name,
                     priceSnapshot = resolved.depositPrice,
@@ -179,16 +198,44 @@ fun DepositScreen(
                 )
             )
         }
+
+        // Preserve any extra items already present in the edited deposit that aren't in the default stall list
+        existingItems
+            .filter { it.id !in matchedExistingIds }
+            .forEachIndexed { extraIdx, ex ->
+                val matchedMenu = ex.menuId?.let { mId -> activeMenus.find { it.id == mId } }
+                    ?: activeMenus.find { it.name.equals(ex.menuName.trim(), ignoreCase = true) }
+                val spEntry = matchedMenu?.let { m -> stallPriceEntries.find { it.menuId == m.id } }
+                val resolved = matchedMenu?.let { m -> PricingUtils.resolve(m, stall, spEntry) }
+                val effectivePrice = resolved?.depositPrice ?: ex.priceSnapshot
+                draftItems.add(
+                    DraftDepositItem(
+                        tempId = 10000L + extraIdx.toLong(),
+                        existingItemId = ex.id,
+                        menuId = matchedMenu?.id ?: ex.menuId,
+                        menuName = matchedMenu?.name ?: ex.menuName,
+                        priceSnapshot = effectivePrice,
+                        consumerPriceSnapshot = resolved?.consumerPrice ?: ex.consumerPriceSnapshot,
+                        commissionSnapshot = resolved?.commissionPerItem ?: ex.commissionSnapshot,
+                        unit = matchedMenu?.unit ?: ex.unit,
+                        photoUri = matchedMenu?.photoUri,
+                        quantitySent = (matchedMenu?.id ?: ex.menuId)?.let { savedQtys[it] } ?: ex.quantitySent,
+                        needsPriceInput = effectivePrice <= 0.0
+                    )
+                )
+            }
     }
 
-    LaunchedEffect(openedStall?.id, activeMenus, allStallPrices) {
+    LaunchedEffect(openedStall?.id, openedStall?.name, openedStall?.commissionPerItem, activeMenus, allStallPrices, editingDepositId) {
         openedStall?.let { stall ->
-            reloadDraftItemsForStall(stall)
+            val liveEditDep = editingDepositId?.let { id -> allDeposits.find { it.deposit.id == id } }
+            reloadDraftItemsForStall(stall, liveEditDep)
         }
     }
 
     BackHandler(enabled = openedStall != null) {
         openedStallId = null
+        editingDepositId = null
         isHolidayMode = false
         notes = ""
     }
@@ -404,10 +451,11 @@ fun DepositScreen(
                                     }
                                     else -> {
                                         // Belum Setor -> langsung input jumlah barang titipan hari ini
+                                        editingDepositId = null
                                         isHolidayMode = false
                                         notes = ""
                                         openedStallId = stall.id
-                                        reloadDraftItemsForStall(stall)
+                                        reloadDraftItemsForStall(stall, null)
                                     }
                                 }
                             },
@@ -537,27 +585,64 @@ fun DepositScreen(
                                     Spacer(modifier = Modifier.width(8.dp))
 
                                     if (pendingDep != null || completedDep != null) {
-                                        // Quick "+ Setor" secondary button for adding another deposit on the same day
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f))
-                                                .clickable {
-                                                    isHolidayMode = false
-                                                    notes = ""
-                                                    openedStallId = stall.id
-                                                    reloadDraftItemsForStall(stall)
-                                                }
-                                                .testTag("deposit_extra_add_${stall.id}")
+                                        val editableDep = pendingDep ?: completedDep!!
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
-                                            Icon(
-                                                imageVector = ModernIcons.Plus,
-                                                contentDescription = strings.catatSetoran,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(16.dp)
-                                            )
+                                            // Edit existing deposit in place (updates original record by ID)
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(extended.infoContainer.copy(alpha = 0.85f))
+                                                    .clickable {
+                                                        isHolidayMode = false
+                                                        editingDepositId = editableDep.deposit.id
+                                                        dateText = editableDep.deposit.date
+                                                        notes = editableDep.deposit.notes
+                                                        val qMap = stallQuantities.getOrPut(stall.id) { mutableMapOf() }
+                                                        qMap.clear()
+                                                        editableDep.items.forEach { itItem ->
+                                                            itItem.menuId?.let { mId -> qMap[mId] = itItem.quantitySent }
+                                                        }
+                                                        openedStallId = stall.id
+                                                        reloadDraftItemsForStall(stall, editableDep)
+                                                    }
+                                                    .testTag("deposit_edit_button_${stall.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = ModernIcons.Pencil,
+                                                    contentDescription = if (isEnglish) "Edit Delivery" else "Edit Setoran",
+                                                    tint = extended.infoContent,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                            // Quick "+ Setor" secondary button for adding another deposit on the same day
+                                            Box(
+                                                contentAlignment = Alignment.Center,
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f))
+                                                    .clickable {
+                                                        editingDepositId = null
+                                                        isHolidayMode = false
+                                                        notes = ""
+                                                        stallQuantities[stall.id]?.clear()
+                                                        openedStallId = stall.id
+                                                        reloadDraftItemsForStall(stall, null)
+                                                    }
+                                                    .testTag("deposit_extra_add_${stall.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = ModernIcons.Plus,
+                                                    contentDescription = strings.catatSetoran,
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         }
                                     } else {
                                         Box(
@@ -828,6 +913,7 @@ fun DepositScreen(
                                         .clip(RoundedCornerShape(11.dp))
                                         .clickable {
                                             openedStallId = null
+                                            editingDepositId = null
                                             isHolidayMode = false
                                             notes = ""
                                         }
@@ -874,7 +960,9 @@ fun DepositScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = if (currentStall.commissionPerItem > 0) {
+                                        text = if (editingDepositId != null) {
+                                            if (isEnglish) "Edit Delivery Quantities" else "Edit Jumlah Setoran Lapak"
+                                        } else if (currentStall.commissionPerItem > 0) {
                                             "Komisi lapak: ${FormatUtils.formatRupiah(currentStall.commissionPerItem)}/item"
                                         } else if (currentStall.address.isNotBlank()) {
                                             currentStall.address
@@ -882,7 +970,8 @@ fun DepositScreen(
                                             strings.catatSetoran
                                         },
                                         fontSize = 11.5.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = if (editingDepositId != null) extended.infoContent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontWeight = if (editingDepositId != null) FontWeight.SemiBold else FontWeight.Normal,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1523,13 +1612,19 @@ fun DepositScreen(
 
                     // Save Deposit CTA
                     item {
+                        val activeEditId = editingDepositId
                         ModernPrimaryButton(
-                            text = strings.simpanSetoran,
+                            text = if (activeEditId != null) {
+                                if (isEnglish) "Save Delivery Changes" else "Simpan Perubahan Setoran"
+                            } else {
+                                strings.simpanSetoran
+                            },
                             icon = ModernIcons.Check,
                             onClick = {
                                 val depositItems = draftItems.map {
                                     DepositItemEntity(
-                                        depositId = 0,
+                                        id = it.existingItemId,
+                                        depositId = activeEditId ?: 0L,
                                         menuId = it.menuId,
                                         menuName = it.menuName,
                                         priceSnapshot = it.priceSnapshot,
@@ -1544,18 +1639,34 @@ fun DepositScreen(
                                         selfConsumedQty = 0
                                     )
                                 }
-                                viewModel.createDeposit(
-                                    date = dateText,
-                                    stallId = currentStall.id,
-                                    stallName = currentStall.name,
-                                    notes = notes,
-                                    items = depositItems,
-                                    onSuccess = {
-                                        notes = ""
-                                        stallQuantities[currentStall.id]?.clear()
-                                        openedStallId = null
-                                    }
-                                )
+                                if (activeEditId != null) {
+                                    viewModel.updateDeposit(
+                                        depositId = activeEditId,
+                                        date = dateText,
+                                        stallName = currentStall.name,
+                                        notes = notes,
+                                        items = depositItems,
+                                        onSuccess = {
+                                            notes = ""
+                                            editingDepositId = null
+                                            stallQuantities[currentStall.id]?.clear()
+                                            openedStallId = null
+                                        }
+                                    )
+                                } else {
+                                    viewModel.createDeposit(
+                                        date = dateText,
+                                        stallId = currentStall.id,
+                                        stallName = currentStall.name,
+                                        notes = notes,
+                                        items = depositItems,
+                                        onSuccess = {
+                                            notes = ""
+                                            stallQuantities[currentStall.id]?.clear()
+                                            openedStallId = null
+                                        }
+                                    )
+                                }
                             },
                             modifier = Modifier
                                 .fillMaxWidth()

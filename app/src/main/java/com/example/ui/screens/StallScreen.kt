@@ -343,15 +343,18 @@ fun StallScreen(
 
     // Add / Edit Stall Dialog
     if (showAddEditDialog) {
+        val freshEditingStall = editingStall?.let { target ->
+            stalls.find { it.id == target.id } ?: target
+        }
         AddEditStallDialog(
-            stall = editingStall,
+            stall = freshEditingStall,
             strings = strings,
             isEnglish = isEnglish,
             onDismiss = { showAddEditDialog = false },
             onSave = { name, address, phone, notes ->
-                if (editingStall != null) {
+                if (freshEditingStall != null) {
                     viewModel.updateStall(
-                        editingStall!!.copy(
+                        freshEditingStall.copy(
                             name = name,
                             address = address,
                             phone = phone,
@@ -377,9 +380,6 @@ fun StallScreen(
             isEnglish = isEnglish,
             onDismiss = { detailStall = null },
             onSaveStallInfoAndCommission = { newPhone, newComm ->
-                if (newPhone != freshStall.phone) {
-                    viewModel.updateStall(freshStall.copy(phone = newPhone, commissionPerItem = newComm))
-                }
                 viewModel.updateStallCommission(freshStall.copy(phone = newPhone), newComm)
             },
             onSaveCustomCommission = { menuId, customComm, resolvedPrice ->

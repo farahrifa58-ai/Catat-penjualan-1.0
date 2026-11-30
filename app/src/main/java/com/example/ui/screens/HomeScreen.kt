@@ -7,9 +7,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,13 +29,16 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +48,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -57,12 +63,13 @@ import com.example.model.AppStrings
 import com.example.model.DepositWithDetails
 import com.example.model.LucideUtensilsCrossedIcon
 import com.example.model.PaymentStatus
-import com.example.model.ReportSummary
 import com.example.model.TranslationHelper
 import com.example.ui.components.ModernIcons
 import com.example.ui.components.ModernPrimaryButton
 import com.example.ui.components.PastelIconContainer
 import com.example.ui.components.PaymentStatusChip
+import com.example.ui.components.QuantityBreakdownDialog
+import com.example.ui.components.QuantityBreakdownType
 import com.example.ui.components.StatCard
 import com.example.ui.components.neumorphicSurface
 import com.example.ui.theme.LocalExtendedColors
@@ -81,6 +88,7 @@ private data class UnpaidStallSummary(
     val oldestDate: String
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     viewModel: MainViewModel,
@@ -94,12 +102,8 @@ fun HomeScreen(
     val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
     val todayDeposits by viewModel.selectedDateDeposits.collectAsStateWithLifecycle()
     val allDeposits by viewModel.allDeposits.collectAsStateWithLifecycle()
-    val allMenuItems by viewModel.allMenuItems.collectAsStateWithLifecycle()
-    val allExpenses by viewModel.allExpenses.collectAsStateWithLifecycle()
-
-    val todayExpenses = remember(allExpenses, selectedDate) {
-        allExpenses.filter { it.date == selectedDate }
-    }
+    val summary by viewModel.dashboardSummary.collectAsStateWithLifecycle()
+    val isRefreshing by viewModel.isRefreshingHome.collectAsStateWithLifecycle()
 
     val unpaidStallSummaries = remember(allDeposits, strings.setoranLapakDefault) {
         allDeposits
@@ -122,19 +126,28 @@ fun HomeScreen(
             .sortedByDescending { it.totalRemainingBill }
     }
     var settlingStall by remember { mutableStateOf<UnpaidStallSummary?>(null) }
+    var activeBreakdownType by remember { mutableStateOf<QuantityBreakdownType?>(null) }
 
-    // Calculate summary statistics for the selected date including COGS & expenses
-    val summary = remember(todayDeposits, allMenuItems, todayExpenses, strings.lapak) {
-        ReportSummary.calculate(
-            deposits = todayDeposits,
-            defaultStallName = strings.lapak,
-            menuItems = allMenuItems,
-            expenses = todayExpenses
-        )
-    }
     val bestSeller = summary.bestSellingItems.firstOrNull { it.totalSold > 0 }
 
-    // Hitung total lapak yang dikirim pada tanggal yang dipilih
+    // Hitung total lapak yang dikirim & jumlah lapak yang sudah lunas pada tanggal terpilih
+    val stallSettlementProgress = remember(todayDeposits) {
+        val nonHoliday = todayDeposits.filter { !it.isHoliday }
+        val groupedByStall = nonHoliday.groupBy { dep ->
+            dep.deposit.stallId?.let { "id_$it" }
+                ?: "name_${dep.deposit.stallName.trim().lowercase()}"
+        }
+        val activeCount = groupedByStall.size
+        val paidCount = groupedByStall.values.count { deps ->
+            val bill = deps.sumOf { it.totalBill }
+            val paid = deps.sumOf { it.totalPaid }
+            bill > 0.0 && paid >= bill
+        }
+        paidCount to activeCount
+    }
+    val paidStallsToday = stallSettlementProgress.first
+    val activeStallsToday = stallSettlementProgress.second
+
     val deliveredStallsCount = remember(todayDeposits) {
         val nonBlankStalls = todayDeposits.mapNotNull { it.deposit.stallId }.distinct()
         if (nonBlankStalls.isNotEmpty()) {
@@ -157,11 +170,18 @@ fun HomeScreen(
         calendar.get(Calendar.DAY_OF_MONTH)
     )
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp)
+    PullToRefreshBox(
+        isRefreshing = isRefreshing,
+        onRefresh = { viewModel.refreshDashboard() },
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("home_pull_to_refresh")
     ) {
-        // 1. Compact Date Selector Banner (Soft Neumorphic)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 28.dp)
+    ) {
+        // 1. Compact Date Selector Banner (Soft Elevated)
         item {
             Card(
                 shape = RoundedCornerShape(16.dp),
@@ -169,7 +189,7 @@ fun HomeScreen(
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .padding(horizontal = 14.dp, vertical = 5.dp)
                     .neumorphicSurface(cornerRadius = 16.dp, elevationScale = 0.85f)
             ) {
                 Row(
@@ -177,7 +197,7 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 3.dp)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     IconButton(
                         onClick = { viewModel.shiftSelectedDate(-1) },
@@ -252,11 +272,11 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 2.dp, bottom = 8.dp)
+                        .padding(top = 0.dp, bottom = 5.dp)
                 ) {
                     Text(
                         text = strings.summaryTitle,
-                        fontSize = 15.5.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground
                     )
@@ -265,7 +285,7 @@ fun HomeScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(50))
                                 .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f))
-                                .padding(horizontal = 10.dp, vertical = 3.dp)
+                                .padding(horizontal = 10.dp, vertical = 2.5.dp)
                         ) {
                             Text(
                                 text = "$deliveredStallsCount ${strings.lapakUnit}",
@@ -278,19 +298,45 @@ fun HomeScreen(
                     }
                 }
 
-                // Baris 1 (2 kartu utama): Total Tagihan Setoran & Laba Bersih
+                // Baris 1 (2 kartu utama): Total Tagihan Setoran (dengan progres pelunasan) & Laba Bersih (dengan rumus transparan)
                 val extended = LocalExtendedColors.current
                 val isProfitPositive = summary.netProfit >= 0.0
                 val netProfitColor = if (isProfitPositive) extended.incomeContent else extended.expenseContent
                 val netProfitBg = if (isProfitPositive) extended.incomeContainer else extended.expenseContainer
+                val settlementRatio = if (summary.totalRevenue > 0.0) {
+                    (summary.totalCashReceived / summary.totalRevenue).toFloat().coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+                val netProfitFormulaText = remember(summary, isEnglish) {
+                    val revStr = FormatUtils.formatRupiah(summary.totalRevenue)
+                    val hppStr = FormatUtils.formatRupiah(summary.totalCogs)
+                    val opsStr = FormatUtils.formatRupiah(summary.totalOperationalExpense)
+                    val capStr = FormatUtils.formatRupiah(summary.totalCapitalExpense)
+                    if (summary.totalCapitalExpense > 0.0) {
+                        if (isEnglish) {
+                            "Net Bill $revStr − COGS $hppStr − Ops $opsStr − Capital $capStr"
+                        } else {
+                            "Setoran $revStr − HPP $hppStr − Ops $opsStr − Modal $capStr"
+                        }
+                    } else {
+                        if (isEnglish) {
+                            "Net Bill $revStr − COGS $hppStr − Ops $opsStr"
+                        } else {
+                            "Setoran Bersih $revStr − HPP $hppStr − Biaya Ops $opsStr"
+                        }
+                    }
+                }
+
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     StatCard(
                         title = if (isEnglish) "Net Deposit Bill" else "Total Tagihan Setoran",
                         value = FormatUtils.formatRupiah(summary.totalRevenue),
-                        subtitle = if (isEnglish) "Net receivable from stalls" else "Hak bersih dari semua lapak",
                         icon = ModernIcons.Coins,
                         iconTint = extended.incomeContent,
                         iconContainerColor = extended.incomeContainer,
@@ -299,12 +345,65 @@ fun HomeScreen(
                         compact = false,
                         modifier = Modifier
                             .weight(1f)
-                            .testTag("stat_card_revenue")
+                            .fillMaxHeight()
+                            .testTag("stat_card_revenue"),
+                        extraContent = {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                LinearProgressIndicator(
+                                    progress = { settlementRatio },
+                                    color = extended.incomeContent,
+                                    trackColor = extended.incomeContainer,
+                                    strokeCap = StrokeCap.Round,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp)
+                                        .clip(RoundedCornerShape(50))
+                                        .testTag("stat_card_revenue_progress")
+                                )
+                                Text(
+                                    text = if (activeStallsToday > 0) {
+                                        if (isEnglish) {
+                                            "$paidStallsToday of $activeStallsToday stalls paid"
+                                        } else {
+                                            "$paidStallsToday dari $activeStallsToday lapak lunas"
+                                        }
+                                    } else {
+                                        if (isEnglish) "No deliveries yet" else "Belum ada setoran"
+                                    },
+                                    fontSize = 10.sp,
+                                    lineHeight = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (activeStallsToday > 0 && paidStallsToday == activeStallsToday) {
+                                        extended.incomeContent
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (summary.totalRevenue > 0.0) {
+                                    Text(
+                                        text = if (isEnglish) {
+                                            "Paid ${FormatUtils.formatRupiah(summary.totalCashReceived)} • Due ${FormatUtils.formatRupiah(summary.totalReceivable)}"
+                                        } else {
+                                            "Lunas ${FormatUtils.formatRupiah(summary.totalCashReceived)} • Sisa ${FormatUtils.formatRupiah(summary.totalReceivable)}"
+                                        },
+                                        fontSize = 9.sp,
+                                        lineHeight = 11.5.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.88f),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
                     )
                     StatCard(
                         title = if (isEnglish) "Net Profit" else "Laba Bersih",
                         value = FormatUtils.formatRupiah(summary.netProfit),
-                        subtitle = if (isEnglish) "After COGS & ops" else "Setelah HPP & biaya",
                         icon = ModernIcons.TrendingUp,
                         iconTint = netProfitColor,
                         iconContainerColor = netProfitBg,
@@ -313,16 +412,37 @@ fun HomeScreen(
                         compact = false,
                         modifier = Modifier
                             .weight(1f)
-                            .testTag("stat_card_net_profit")
+                            .fillMaxHeight()
+                            .testTag("stat_card_net_profit"),
+                        extraContent = {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.48f))
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = netProfitFormulaText,
+                                    fontSize = 9.sp,
+                                    lineHeight = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("stat_card_net_profit_formula")
+                                )
+                            }
+                        }
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(7.dp))
 
                 // Baris 2 (Omzet Kotor & Modal HPP)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     StatCard(
                         title = if (isEnglish) "Gross Revenue" else "Omzet Kotor",
@@ -350,12 +470,12 @@ fun HomeScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(7.dp))
 
                 // Baris 3 (Komisi Lapak & Sudah Diterima)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     StatCard(
                         title = if (isEnglish) "Stall Commission" else "Komisi Lapak",
@@ -383,12 +503,12 @@ fun HomeScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(7.dp))
 
-                // Baris 4 (3 kartu kuantitas sejajar): Dikirim, Terjual, Sisa
+                // Baris 4 (3 kartu kuantitas sejajar & bisa diketuk): Dikirim, Terjual, Sisa
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     HomeQuantityMiniCard(
                         title = strings.dikirim,
@@ -396,6 +516,7 @@ fun HomeScreen(
                         icon = ModernIcons.TruckOutline,
                         accentColor = extended.infoContent,
                         containerColor = extended.infoContainer,
+                        onClick = { activeBreakdownType = QuantityBreakdownType.SENT },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("stat_card_sent")
@@ -406,6 +527,7 @@ fun HomeScreen(
                         icon = ModernIcons.ShoppingBag,
                         accentColor = extended.incomeContent,
                         containerColor = extended.incomeContainer,
+                        onClick = { activeBreakdownType = QuantityBreakdownType.SOLD },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("stat_card_sold")
@@ -416,13 +538,14 @@ fun HomeScreen(
                         icon = ModernIcons.AlertTriangle,
                         accentColor = extended.warningContent,
                         containerColor = extended.warningContainer,
+                        onClick = { activeBreakdownType = QuantityBreakdownType.REMAINING },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("stat_card_remaining")
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(7.dp))
 
                 // Baris 5: Sisa Tagihan Hari Ini
                 StatCard(
@@ -441,7 +564,7 @@ fun HomeScreen(
 
                 // Kartu Pantauan Tagihan Belum Lunas per Lapak (Semua Tanggal)
                 if (unpaidStallSummaries.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(7.dp))
                     val totalAllUnpaid = unpaidStallSummaries.sumOf { it.totalRemainingBill }
                     Card(
                         shape = RoundedCornerShape(16.dp),
@@ -948,6 +1071,22 @@ fun HomeScreen(
             }
         }
     }
+    }
+
+    activeBreakdownType?.let { breakdownType ->
+        QuantityBreakdownDialog(
+            type = breakdownType,
+            selectedDateIso = selectedDate,
+            deposits = todayDeposits,
+            totalSent = summary.totalSent,
+            totalSold = summary.totalSold,
+            totalRemaining = summary.totalRemaining,
+            strings = strings,
+            isEnglish = isEnglish,
+            onOpenDepositDetail = { dep -> viewModel.selectDepositForDetail(dep) },
+            onDismiss = { activeBreakdownType = null }
+        )
+    }
 
     settlingStall?.let { targetStall ->
         SettleStallBillDialog(
@@ -1304,16 +1443,18 @@ private fun HomeQuantityMiniCard(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     accentColor: Color,
     containerColor: Color? = null,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
+        onClick = onClick,
         shape = RoundedCornerShape(15.dp),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = modifier.neumorphicSurface(
             cornerRadius = 15.dp,
-            accentBorderColor = accentColor.copy(alpha = 0.22f),
-            elevationScale = 0.75f
+            accentBorderColor = accentColor.copy(alpha = 0.24f),
+            elevationScale = 0.78f
         )
     ) {
         Column(
@@ -1321,20 +1462,20 @@ private fun HomeQuantityMiniCard(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 10.dp)
+                .padding(horizontal = 6.dp, vertical = 8.dp)
         ) {
             PastelIconContainer(
                 icon = icon,
                 accentColor = accentColor,
                 containerColor = containerColor,
-                size = 30.dp,
-                iconSize = 15.dp,
+                size = 28.dp,
+                iconSize = 14.dp,
                 cornerRadius = 9.dp
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = value,
-                fontSize = 17.sp,
+                fontSize = 16.5.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = accentColor,
                 maxLines = 1,
@@ -1342,17 +1483,29 @@ private fun HomeQuantityMiniCard(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(1.dp))
-            Text(
-                text = title,
-                fontSize = 11.sp,
-                lineHeight = 13.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                softWrap = true,
-                overflow = TextOverflow.Clip
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 10.5.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.width(1.dp))
+                Icon(
+                    imageVector = ModernIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = accentColor.copy(alpha = 0.65f),
+                    modifier = Modifier.size(11.dp)
+                )
+            }
         }
     }
 }

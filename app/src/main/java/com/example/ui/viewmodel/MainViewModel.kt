@@ -28,6 +28,7 @@ import com.example.model.AppStrings
 import com.example.model.BusinessProfile
 import com.example.model.DepositWithDetails
 import com.example.model.ExpenseTemplate
+import com.example.model.ReportSummary
 import com.example.model.TranslationHelper
 import com.example.util.AppConfig
 import com.example.util.FormatUtils
@@ -88,17 +89,17 @@ class MainViewModel(
     private val _isSyncing = MutableStateFlow(false)
     val isSyncing: StateFlow<Boolean> = _isSyncing.asStateFlow()
 
+    private val _isRefreshingHome = MutableStateFlow(false)
+    val isRefreshingHome: StateFlow<Boolean> = _isRefreshingHome.asStateFlow()
+
     private val _currentScreen = MutableStateFlow(ScreenDestination.BERANDA)
     val currentScreen: StateFlow<ScreenDestination> = _currentScreen.asStateFlow()
 
     private val _selectedDate = MutableStateFlow(FormatUtils.getTodayDateIso())
     val selectedDate: StateFlow<String> = _selectedDate.asStateFlow()
 
-    private val _selectedDepositForDetail = MutableStateFlow<DepositWithDetails?>(null)
-    val selectedDepositForDetail: StateFlow<DepositWithDetails?> = _selectedDepositForDetail.asStateFlow()
-
-    private val _selectedDepositForSales = MutableStateFlow<DepositWithDetails?>(null)
-    val selectedDepositForSales: StateFlow<DepositWithDetails?> = _selectedDepositForSales.asStateFlow()
+    private val _selectedDepositIdForDetail = MutableStateFlow<Long?>(null)
+    private val _selectedDepositIdForSales = MutableStateFlow<Long?>(null)
 
     private val _selectedStallForDeposit = MutableStateFlow<Long?>(null)
     val selectedStallForDeposit: StateFlow<Long?> = _selectedStallForDeposit.asStateFlow()
@@ -118,49 +119,91 @@ class MainViewModel(
         }
     }
 
-    // Cloud-synced business profile per account
+    // Cloud-synced business profile per account (kept eagerly active so listeners never drop across tabs)
     val businessProfile: StateFlow<BusinessProfile> = repository.userProfile
         .map { doc -> doc?.toBusinessProfile() ?: preferences.businessProfile.value }
         .safeFirestoreStream("users/$userId", preferences.businessProfile.value)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), preferences.businessProfile.value)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, preferences.businessProfile.value)
 
     // Stalls (user-scoped in Firestore)
     val allStalls: StateFlow<List<StallEntity>> = repository.allStalls
         .safeFirestoreStream("users/$userId/stalls", emptyList())
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val activeStalls: StateFlow<List<StallEntity>> = repository.activeStalls
         .safeFirestoreStream("users/$userId/stalls", emptyList())
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     // Stall prices (user-scoped in Firestore)
     val allStallPrices: StateFlow<List<StallMenuPriceEntity>> = repository.allStallPrices
         .safeFirestoreStream("users/$userId/stall_prices", emptyList())
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     // Menu catalogs (user-scoped in Firestore)
     val allMenuItems: StateFlow<List<MenuItemEntity>> = repository.allMenuItems
         .safeFirestoreStream("users/$userId/menus", emptyList())
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val activeMenuItems: StateFlow<List<MenuItemEntity>> = repository.activeMenuItems
         .safeFirestoreStream("users/$userId/menus", emptyList())
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     // All deposits with reactive details (user-scoped in Firestore)
     val allDeposits: StateFlow<List<DepositWithDetails>> = repository.allDeposits
         .safeFirestoreStream("users/$userId/deposits", emptyList())
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    // Live reactive selections derived from allDeposits so detail & sales screens never hold stale snapshots
+    val selectedDepositForDetail: StateFlow<DepositWithDetails?> = combine(
+        allDeposits,
+        _selectedDepositIdForDetail
+    ) { deposits, targetId ->
+        targetId?.let { id -> deposits.find { it.deposit.id == id } }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val selectedDepositForSales: StateFlow<DepositWithDetails?> = combine(
+        allDeposits,
+        _selectedDepositIdForSales
+    ) { deposits, targetId ->
+        targetId?.let { id -> deposits.find { it.deposit.id == id } }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     // Operational & raw material expenses (user-scoped in Firestore)
     val allExpenses: StateFlow<List<ExpenseEntity>> = repository.allExpenses
         .safeFirestoreStream("users/$userId/expenses", emptyList())
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    // Filtered deposits for the selected date on Beranda
+    // Reactive filtered deposits for the selected date on Beranda
     val selectedDateDeposits: StateFlow<List<DepositWithDetails>> = combine(allDeposits, selectedDate) { deposits, date ->
-        deposits.filter { it.deposit.date == date }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        val normalizedDate = date.trim()
+        deposits.filter { it.deposit.date.trim() == normalizedDate }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    // Reactive filtered expenses for the selected date on Beranda
+    val selectedDateExpenses: StateFlow<List<ExpenseEntity>> = combine(allExpenses, selectedDate) { expenses, date ->
+        val normalizedDate = date.trim()
+        expenses.filter { it.date.trim() == normalizedDate }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    // Unified real-time Dashboard summary observing deposits, menu HPP, expenses, and date changes
+    val dashboardSummary: StateFlow<ReportSummary> = combine(
+        selectedDateDeposits,
+        allMenuItems,
+        selectedDateExpenses,
+        language
+    ) { deposits, menus, expenses, lang ->
+        val defaultStall = TranslationHelper.get(lang).lapak
+        ReportSummary.calculate(
+            deposits = deposits,
+            defaultStallName = defaultStall,
+            menuItems = menus,
+            expenses = expenses
+        )
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        ReportSummary.calculate(deposits = emptyList())
+    )
 
     // Helper strings getter based on current language
     val strings: AppStrings
@@ -243,6 +286,34 @@ class MainViewModel(
         }
     }
 
+    fun refreshDashboard() {
+        if (_isRefreshingHome.value) return
+        viewModelScope.launch {
+            _isRefreshingHome.value = true
+            try {
+                repository.forceSyncNow()
+                    .onSuccess {
+                        val msg = if (language.value == AppLanguage.ENGLISH) {
+                            "Dashboard data refreshed"
+                        } else {
+                            "Data Beranda berhasil disegarkan"
+                        }
+                        _userMessage.emit(msg)
+                    }
+                    .onFailure {
+                        val msg = if (language.value == AppLanguage.ENGLISH) {
+                            "Showing latest local data (offline)"
+                        } else {
+                            "Menampilkan data lokal terbaru (mode offline)"
+                        }
+                        _userMessage.emit(msg)
+                    }
+            } finally {
+                _isRefreshingHome.value = false
+            }
+        }
+    }
+
     fun navigateTo(screen: ScreenDestination) {
         _currentScreen.value = screen
     }
@@ -256,17 +327,17 @@ class MainViewModel(
     }
 
     fun selectDepositForDetail(deposit: DepositWithDetails) {
-        _selectedDepositForDetail.value = deposit
+        _selectedDepositIdForDetail.value = deposit.deposit.id
         _currentScreen.value = ScreenDestination.DETAIL_TRANSAKSI
     }
 
     fun selectDepositForSales(deposit: DepositWithDetails) {
-        _selectedDepositForSales.value = deposit
+        _selectedDepositIdForSales.value = deposit.deposit.id
         _currentScreen.value = ScreenDestination.PENJUALAN
     }
 
     fun clearDepositForSales() {
-        _selectedDepositForSales.value = null
+        _selectedDepositIdForSales.value = null
     }
 
     fun selectStallForDeposit(stallId: Long) {
@@ -376,8 +447,20 @@ class MainViewModel(
 
     fun updateStall(stall: StallEntity) {
         viewModelScope.launch {
-            repository.updateStall(stall)
-                .onSuccess { _userMessage.emit(String.format(strings.msgLapakDiperbarui, stall.name)) }
+            val cleanStall = stall.copy(
+                name = stall.name.trim(),
+                commissionPerItem = stall.commissionPerItem.coerceAtLeast(0.0)
+            )
+            repository.updateStall(cleanStall)
+                .onSuccess {
+                    repository.syncStallPricingAcrossDeposits(
+                        stall = cleanStall,
+                        stallPrices = allStallPrices.value,
+                        menus = allMenuItems.value,
+                        currentDeposits = allDeposits.value
+                    )
+                    _userMessage.emit(String.format(strings.msgLapakDiperbarui, cleanStall.name))
+                }
                 .onFailure { _userMessage.emit(it.message ?: "Gagal memperbarui lapak") }
         }
     }
@@ -385,11 +468,15 @@ class MainViewModel(
     fun updateStallCommission(stall: StallEntity, commissionPerItem: Double) {
         viewModelScope.launch {
             val safeCommission = commissionPerItem.coerceAtLeast(0.0)
-            val updatedStall = stall.copy(commissionPerItem = safeCommission)
+            val updatedStall = stall.copy(
+                name = stall.name.trim(),
+                commissionPerItem = safeCommission
+            )
             repository.updateStall(updatedStall)
                 .onSuccess {
                     // Sync stored deposit price snapshot for products following the stall's default commission
                     val menusById = allMenuItems.value.associateBy { it.id }
+                    val updatedPrices = allStallPrices.value.toMutableList()
                     allStallPrices.value
                         .filter { it.stallId == stall.id && it.customCommission == null }
                         .forEach { sp ->
@@ -397,9 +484,19 @@ class MainViewModel(
                             if (menu != null && menu.price > 0.0) {
                                 val resolved = (menu.price - safeCommission).coerceAtLeast(0.0)
                                 repository.setStallPrice(stall.id, sp.menuId, resolved)
+                                val idx = updatedPrices.indexOfFirst { it.stallId == stall.id && it.menuId == sp.menuId }
+                                if (idx >= 0) {
+                                    updatedPrices[idx] = sp.copy(price = resolved)
+                                }
                             }
                         }
-                    _userMessage.emit("Komisi lapak ${stall.name} disimpan (${FormatUtils.formatRupiah(safeCommission)}/item)")
+                    repository.syncStallPricingAcrossDeposits(
+                        stall = updatedStall,
+                        stallPrices = updatedPrices,
+                        menus = allMenuItems.value,
+                        currentDeposits = allDeposits.value
+                    )
+                    _userMessage.emit("Komisi lapak ${updatedStall.name} disimpan (${FormatUtils.formatRupiah(safeCommission)}/item)")
                 }
                 .onFailure { _userMessage.emit(it.message ?: "Gagal menyimpan komisi lapak") }
         }
@@ -412,34 +509,56 @@ class MainViewModel(
         customCommissions: Map<Long, Double?> = emptyMap()
     ) {
         viewModelScope.launch {
-            repository.updateStall(stall)
+            val cleanStall = stall.copy(
+                name = stall.name.trim(),
+                commissionPerItem = stall.commissionPerItem.coerceAtLeast(0.0)
+            )
+            repository.updateStall(cleanStall)
                 .onSuccess {
                     val menusMap = allMenuItems.value.associateBy { it.id }
                     val existingPricesMap = allStallPrices.value
-                        .filter { it.stallId == stall.id }
+                        .filter { it.stallId == cleanStall.id }
                         .associateBy { it.menuId }
+                    val updatedPrices = allStallPrices.value
+                        .filterNot { it.stallId == cleanStall.id && it.menuId in removedMenuIds }
+                        .toMutableList()
+
                     selectedMenuPrices.forEach { (menuId, price) ->
                         val hasExplicitOverride = customCommissions.containsKey(menuId)
                         val customComm = if (hasExplicitOverride) customCommissions[menuId] else existingPricesMap[menuId]?.customCommission
                         val menuConsumerPrice = menusMap[menuId]?.price ?: 0.0
-                        val effectiveComm = customComm ?: stall.commissionPerItem
+                        val effectiveComm = customComm ?: cleanStall.commissionPerItem
                         val resolvedPrice = if (menuConsumerPrice > 0.0) {
                             (menuConsumerPrice - effectiveComm).coerceAtLeast(0.0)
                         } else {
                             price.coerceAtLeast(0.0)
                         }
                         repository.setStallPrice(
-                            stallId = stall.id,
+                            stallId = cleanStall.id,
                             menuId = menuId,
                             price = resolvedPrice,
                             customCommission = customComm,
                             updateCustomCommission = hasExplicitOverride
                         )
+                        val idx = updatedPrices.indexOfFirst { it.stallId == cleanStall.id && it.menuId == menuId }
+                        val updatedEntry = (existingPricesMap[menuId] ?: StallMenuPriceEntity(
+                            stallId = cleanStall.id,
+                            menuId = menuId,
+                            price = resolvedPrice,
+                            customCommission = customComm
+                        )).copy(price = resolvedPrice, customCommission = customComm)
+                        if (idx >= 0) updatedPrices[idx] = updatedEntry else updatedPrices.add(updatedEntry)
                     }
                     removedMenuIds.forEach { menuId ->
-                        repository.removeStallPrice(stall.id, menuId)
+                        repository.removeStallPrice(cleanStall.id, menuId)
                     }
-                    _userMessage.emit(String.format(strings.msgLapakDiperbarui, stall.name))
+                    repository.syncStallPricingAcrossDeposits(
+                        stall = cleanStall,
+                        stallPrices = updatedPrices,
+                        menus = allMenuItems.value,
+                        currentDeposits = allDeposits.value
+                    )
+                    _userMessage.emit(String.format(strings.msgLapakDiperbarui, cleanStall.name))
                 }
                 .onFailure { _userMessage.emit(it.message ?: "Gagal memperbarui lapak") }
         }
@@ -472,8 +591,28 @@ class MainViewModel(
     // === Stall Price & Product Assignment Management ===
     fun setStallPrice(stallId: Long, menuId: Long, price: Double, silent: Boolean = false) {
         viewModelScope.launch {
-            repository.setStallPrice(stallId, menuId, price.coerceAtLeast(0.0))
-                .onSuccess { if (!silent) _userMessage.emit(strings.msgHargaDisimpan) }
+            val safePrice = price.coerceAtLeast(0.0)
+            repository.setStallPrice(stallId, menuId, safePrice)
+                .onSuccess {
+                    val stall = allStalls.value.find { it.id == stallId }
+                    if (stall != null) {
+                        val updatedPrices = allStallPrices.value.toMutableList()
+                        val idx = updatedPrices.indexOfFirst { it.stallId == stallId && it.menuId == menuId }
+                        if (idx >= 0) {
+                            updatedPrices[idx] = updatedPrices[idx].copy(price = safePrice)
+                        } else {
+                            updatedPrices.add(StallMenuPriceEntity(stallId = stallId, menuId = menuId, price = safePrice))
+                        }
+                        repository.syncStallPricingAcrossDeposits(
+                            stall = stall,
+                            stallPrices = updatedPrices,
+                            menus = allMenuItems.value,
+                            currentDeposits = allDeposits.value,
+                            onlyMenuId = menuId
+                        )
+                    }
+                    if (!silent) _userMessage.emit(strings.msgHargaDisimpan)
+                }
                 .onFailure { _userMessage.emit(it.message ?: "Gagal menyimpan harga") }
         }
     }
@@ -485,16 +624,42 @@ class MainViewModel(
         resolvedDepositPrice: Double
     ) {
         viewModelScope.launch {
+            val safePrice = resolvedDepositPrice.coerceAtLeast(0.0)
+            val safeCustom = customCommission?.coerceAtLeast(0.0)
             repository.setStallPrice(
                 stallId = stallId,
                 menuId = menuId,
-                price = resolvedDepositPrice.coerceAtLeast(0.0),
-                customCommission = customCommission?.coerceAtLeast(0.0),
+                price = safePrice,
+                customCommission = safeCustom,
                 updateCustomCommission = true
             )
                 .onSuccess {
-                    val msg = if (customCommission != null) {
-                        "Komisi khusus disimpan (${FormatUtils.formatRupiah(customCommission)}/item)"
+                    val stall = allStalls.value.find { it.id == stallId }
+                    if (stall != null) {
+                        val updatedPrices = allStallPrices.value.toMutableList()
+                        val idx = updatedPrices.indexOfFirst { it.stallId == stallId && it.menuId == menuId }
+                        if (idx >= 0) {
+                            updatedPrices[idx] = updatedPrices[idx].copy(price = safePrice, customCommission = safeCustom)
+                        } else {
+                            updatedPrices.add(
+                                StallMenuPriceEntity(
+                                    stallId = stallId,
+                                    menuId = menuId,
+                                    price = safePrice,
+                                    customCommission = safeCustom
+                                )
+                            )
+                        }
+                        repository.syncStallPricingAcrossDeposits(
+                            stall = stall,
+                            stallPrices = updatedPrices,
+                            menus = allMenuItems.value,
+                            currentDeposits = allDeposits.value,
+                            onlyMenuId = menuId
+                        )
+                    }
+                    val msg = if (safeCustom != null) {
+                        "Komisi khusus disimpan (${FormatUtils.formatRupiah(safeCustom)}/item)"
                     } else {
                         "Menggunakan komisi default lapak"
                     }
@@ -565,16 +730,73 @@ class MainViewModel(
         }
     }
 
+    fun updateDeposit(
+        depositId: Long,
+        date: String,
+        stallName: String,
+        notes: String,
+        items: List<DepositItemEntity>,
+        onSuccess: () -> Unit
+    ) {
+        viewModelScope.launch {
+            if (stallName.isBlank()) {
+                _userMessage.emit(strings.lapakWajibDipilih)
+                return@launch
+            }
+            val validItems = items.filter { it.quantitySent > 0 }
+            if (validItems.isEmpty()) {
+                _userMessage.emit(strings.setoranValidasiError)
+                return@launch
+            }
+            val invalidPrice = validItems.find { it.priceSnapshot <= 0.0 }
+            if (invalidPrice != null) {
+                _userMessage.emit(strings.hargaBelumDitentukan)
+                return@launch
+            }
+            val existing = allDeposits.value.find { it.deposit.id == depositId }
+                ?: repository.getDepositById(depositId)
+            if (existing == null) {
+                _userMessage.emit("Data setoran tidak ditemukan")
+                return@launch
+            }
+
+            repository.updateDeposit(
+                existingDeposit = existing,
+                date = date,
+                stallName = stallName,
+                notes = notes,
+                updatedItems = validItems
+            )
+                .onSuccess {
+                    // Reconcile payments if total bill shrank below already-paid amount
+                    val refreshed = repository.getDepositById(depositId)
+                    if (refreshed != null && refreshed.totalPaid > refreshed.totalBill) {
+                        repository.reconcilePaymentsToBill(refreshed.payments, refreshed.totalBill)
+                    }
+                    val msg = if (language.value == AppLanguage.ENGLISH) {
+                        "Delivery for ${stallName.trim()} updated"
+                    } else {
+                        "Setoran lapak ${stallName.trim()} berhasil diperbarui"
+                    }
+                    _userMessage.emit(msg)
+                    onSuccess()
+                }
+                .onFailure { err ->
+                    _userMessage.emit(err.message ?: "Gagal memperbarui setoran")
+                }
+        }
+    }
+
     fun deleteDeposit(depositId: Long) {
         viewModelScope.launch {
             repository.deleteDeposit(depositId)
                 .onSuccess {
-                    if (_selectedDepositForDetail.value?.deposit?.id == depositId) {
-                        _selectedDepositForDetail.value = null
+                    if (_selectedDepositIdForDetail.value == depositId) {
+                        _selectedDepositIdForDetail.value = null
                         _currentScreen.value = ScreenDestination.RIWAYAT
                     }
-                    if (_selectedDepositForSales.value?.deposit?.id == depositId) {
-                        _selectedDepositForSales.value = null
+                    if (_selectedDepositIdForSales.value == depositId) {
+                        _selectedDepositIdForSales.value = null
                     }
                     _userMessage.emit(strings.setoranBerhasilDihapus)
                 }
@@ -597,11 +819,11 @@ class MainViewModel(
                 repository.deleteDeposit(depId)
                     .onSuccess {
                         deletedCount++
-                        if (_selectedDepositForDetail.value?.deposit?.id == depId) {
-                            _selectedDepositForDetail.value = null
+                        if (_selectedDepositIdForDetail.value == depId) {
+                            _selectedDepositIdForDetail.value = null
                         }
-                        if (_selectedDepositForSales.value?.deposit?.id == depId) {
-                            _selectedDepositForSales.value = null
+                        if (_selectedDepositIdForSales.value == depId) {
+                            _selectedDepositIdForSales.value = null
                         }
                     }
                     .onFailure { err ->
@@ -637,11 +859,10 @@ class MainViewModel(
             val markedItems = items.map { it.copy(hasRecordedSale = true) }
             repository.updateSalesResult(markedItems)
                 .onSuccess {
-                    _userMessage.emit(strings.penjualanBerhasilDisimpan)
-                    _selectedDepositForSales.value?.deposit?.id?.let { depId ->
-                        val updated = repository.getDepositById(depId)
-                        _selectedDepositForDetail.value = updated
+                    _selectedDepositIdForSales.value?.let { depId ->
+                        _selectedDepositIdForDetail.value = depId
                     }
+                    _userMessage.emit(strings.penjualanBerhasilDisimpan)
                     onSuccess()
                 }
                 .onFailure { err ->
@@ -666,23 +887,39 @@ class MainViewModel(
                 return@launch
             }
 
+            val existingDeposit = allDeposits.value.find { it.deposit.id == depositId }
+                ?: repository.getDepositById(depositId)
+            val existingPayments = existingDeposit?.payments ?: emptyList()
+            val actualExistingPaid = existingPayments.sumOf { it.amountPaid }
+
             val markedItems = items.map { it.copy(hasRecordedSale = true) }
             repository.updateSalesResult(markedItems)
                 .onSuccess {
                     val newTotalBill = markedItems.sumOf { it.subtotalBill }
-                    val remainingToPay = (newTotalBill - existingPaidAmount).coerceAtLeast(0.0)
-                    if (markAsPaid && remainingToPay > 0.0) {
-                        val payment = PaymentEntity(
-                            depositId = depositId,
-                            amountPaid = remainingToPay,
-                            paymentDate = paymentDate,
-                            paymentMethod = paymentMethod,
-                            notes = "Lunas saat rekap penjualan"
-                        )
-                        repository.addPayment(payment)
+                    if (markAsPaid) {
+                        if (actualExistingPaid > newTotalBill) {
+                            repository.reconcilePaymentsToBill(existingPayments, newTotalBill)
+                        } else {
+                            val remainingToPay = (newTotalBill - actualExistingPaid).coerceAtLeast(0.0)
+                            if (remainingToPay > 0.0) {
+                                val payment = PaymentEntity(
+                                    depositId = depositId,
+                                    amountPaid = remainingToPay,
+                                    paymentDate = paymentDate,
+                                    paymentMethod = paymentMethod,
+                                    notes = "Lunas saat rekap penjualan"
+                                )
+                                repository.addPayment(payment)
+                            }
+                        }
+                    } else if (actualExistingPaid > 0.0) {
+                        // User explicitly switched status back to Belum Bayar -> clear recorded payments for this deposit
+                        repository.reconcilePaymentsToBill(existingPayments, 0.0)
                     }
+
                     val updated = repository.getDepositById(depositId)
-                    _selectedDepositForDetail.value = updated
+                        ?: allDeposits.value.find { it.deposit.id == depositId }
+                    _selectedDepositIdForDetail.value = depositId
                     _userMessage.emit(
                         if (markAsPaid && newTotalBill > 0.0) {
                             "Rekap penjualan & pelunasan tersimpan"
@@ -719,8 +956,6 @@ class MainViewModel(
             repository.addPayment(payment)
                 .onSuccess {
                     _userMessage.emit(strings.pembayaranBerhasilDisimpan)
-                    val updated = repository.getDepositById(depositId)
-                    _selectedDepositForDetail.value = updated
                     onSuccess()
                 }
                 .onFailure { err ->
@@ -732,9 +967,8 @@ class MainViewModel(
     fun deletePayment(paymentId: Long, depositId: Long) {
         viewModelScope.launch {
             repository.deletePayment(paymentId)
-                .onSuccess {
-                    val updated = repository.getDepositById(depositId)
-                    _selectedDepositForDetail.value = updated
+                .onFailure { err ->
+                    _userMessage.emit(err.message ?: "Gagal menghapus pembayaran")
                 }
         }
     }
@@ -854,8 +1088,44 @@ class MainViewModel(
 
     fun updateMenuItem(item: MenuItemEntity) {
         viewModelScope.launch {
-            repository.updateMenuItem(item)
-                .onSuccess { _userMessage.emit(String.format(strings.msgMenuDiperbarui, item.name)) }
+            val oldMenuName = allMenuItems.value.find { it.id == item.id }?.name
+            val cleanItem = item.copy(
+                name = item.name.trim(),
+                hpp = item.hpp.coerceAtLeast(0.0),
+                price = item.price.coerceAtLeast(0.0),
+                unit = item.unit.trim().ifEmpty { "pcs" }
+            )
+            repository.updateMenuItem(cleanItem)
+                .onSuccess {
+                    val stallsById = allStalls.value.associateBy { it.id }
+                    val updatedPrices = allStallPrices.value.toMutableList()
+                    allStallPrices.value
+                        .filter { it.menuId == cleanItem.id }
+                        .forEach { sp ->
+                            val stallComm = stallsById[sp.stallId]?.commissionPerItem ?: 0.0
+                            val effectiveComm = sp.customCommission ?: stallComm
+                            if (cleanItem.price > 0.0) {
+                                val resolved = (cleanItem.price - effectiveComm).coerceAtLeast(0.0)
+                                repository.setStallPrice(
+                                    stallId = sp.stallId,
+                                    menuId = cleanItem.id,
+                                    price = resolved,
+                                    customCommission = sp.customCommission,
+                                    updateCustomCommission = false
+                                )
+                                val idx = updatedPrices.indexOfFirst { it.stallId == sp.stallId && it.menuId == cleanItem.id }
+                                if (idx >= 0) updatedPrices[idx] = sp.copy(price = resolved)
+                            }
+                        }
+                    repository.syncMenuChangesAcrossDeposits(
+                        oldMenuName = oldMenuName,
+                        updatedMenu = cleanItem,
+                        allStalls = allStalls.value,
+                        allStallPrices = updatedPrices,
+                        currentDeposits = allDeposits.value
+                    )
+                    _userMessage.emit(String.format(strings.msgMenuDiperbarui, cleanItem.name))
+                }
                 .onFailure { _userMessage.emit(it.message ?: "Gagal memperbarui menu") }
         }
     }
@@ -866,33 +1136,59 @@ class MainViewModel(
         removedStallIds: Set<Long> = emptySet()
     ) {
         viewModelScope.launch {
-            repository.updateMenuItem(item)
+            val oldMenuName = allMenuItems.value.find { it.id == item.id }?.name
+            val cleanItem = item.copy(
+                name = item.name.trim(),
+                hpp = item.hpp.coerceAtLeast(0.0),
+                price = item.price.coerceAtLeast(0.0),
+                unit = item.unit.trim().ifEmpty { "pcs" }
+            )
+            repository.updateMenuItem(cleanItem)
                 .onSuccess {
                     val stallsById = allStalls.value.associateBy { it.id }
                     val existingPricesByStall = allStallPrices.value
-                        .filter { it.menuId == item.id }
+                        .filter { it.menuId == cleanItem.id }
                         .associateBy { it.stallId }
+                    val updatedPrices = allStallPrices.value
+                        .filterNot { it.menuId == cleanItem.id && it.stallId in removedStallIds }
+                        .toMutableList()
+
                     stallPrices.forEach { (stallId, fallbackPrice) ->
                         val existing = existingPricesByStall[stallId]
                         val stallComm = stallsById[stallId]?.commissionPerItem ?: 0.0
                         val effectiveComm = existing?.customCommission ?: stallComm
-                        val resolved = if (item.price > 0.0) {
-                            (item.price - effectiveComm).coerceAtLeast(0.0)
+                        val resolved = if (cleanItem.price > 0.0) {
+                            (cleanItem.price - effectiveComm).coerceAtLeast(0.0)
                         } else {
                             fallbackPrice.coerceAtLeast(0.0)
                         }
                         repository.setStallPrice(
                             stallId = stallId,
-                            menuId = item.id,
+                            menuId = cleanItem.id,
                             price = resolved,
                             customCommission = existing?.customCommission,
                             updateCustomCommission = false
                         )
+                        val idx = updatedPrices.indexOfFirst { it.stallId == stallId && it.menuId == cleanItem.id }
+                        val entry = (existing ?: StallMenuPriceEntity(
+                            stallId = stallId,
+                            menuId = cleanItem.id,
+                            price = resolved,
+                            customCommission = existing?.customCommission
+                        )).copy(price = resolved)
+                        if (idx >= 0) updatedPrices[idx] = entry else updatedPrices.add(entry)
                     }
                     removedStallIds.forEach { stallId ->
-                        repository.removeStallPrice(stallId, item.id)
+                        repository.removeStallPrice(stallId, cleanItem.id)
                     }
-                    _userMessage.emit(String.format(strings.msgMenuDiperbarui, item.name))
+                    repository.syncMenuChangesAcrossDeposits(
+                        oldMenuName = oldMenuName,
+                        updatedMenu = cleanItem,
+                        allStalls = allStalls.value,
+                        allStallPrices = updatedPrices,
+                        currentDeposits = allDeposits.value
+                    )
+                    _userMessage.emit(String.format(strings.msgMenuDiperbarui, cleanItem.name))
                 }
                 .onFailure { _userMessage.emit(it.message ?: "Gagal memperbarui menu") }
         }

@@ -34,7 +34,8 @@ fun StatCard(
     subtitle: String? = null,
     valueColor: Color? = null,
     accentBorderColor: Color? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    extraContent: (@Composable () -> Unit)? = null
 ) {
     val radius = 16.dp
     Card(
@@ -52,8 +53,8 @@ fun StatCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    horizontal = if (compact) 10.dp else 13.dp,
-                    vertical = if (compact) 10.dp else 12.dp
+                    horizontal = if (compact) 10.dp else 11.dp,
+                    vertical = if (compact) 8.dp else 10.dp
                 )
         ) {
             Row(
@@ -63,15 +64,15 @@ fun StatCard(
                     icon = icon,
                     accentColor = iconTint,
                     containerColor = iconContainerColor,
-                    size = if (compact) 28.dp else 32.dp,
-                    iconSize = if (compact) 15.dp else 16.dp,
-                    cornerRadius = if (compact) 8.dp else 10.dp
+                    size = if (compact) 26.dp else 30.dp,
+                    iconSize = if (compact) 14.dp else 15.dp,
+                    cornerRadius = if (compact) 8.dp else 9.dp
                 )
-                Spacer(modifier = Modifier.width(if (compact) 7.dp else 8.dp))
+                Spacer(modifier = Modifier.width(if (compact) 6.dp else 7.dp))
                 Text(
                     text = title,
-                    fontSize = if (compact) 11.sp else 11.5.sp,
-                    lineHeight = if (compact) 13.5.sp else 14.5.sp,
+                    fontSize = if (compact) 10.5.sp else 11.sp,
+                    lineHeight = if (compact) 13.sp else 13.5.sp,
                     letterSpacing = (-0.1).sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = FontWeight.SemiBold,
@@ -81,10 +82,10 @@ fun StatCard(
                     modifier = Modifier.weight(1f)
                 )
             }
-            Spacer(modifier = Modifier.height(if (compact) 6.dp else 8.dp))
+            Spacer(modifier = Modifier.height(if (compact) 4.dp else 6.dp))
             Text(
                 text = value,
-                fontSize = if (compact) 14.sp else 15.5.sp,
+                fontSize = if (compact) 13.5.sp else 15.sp,
                 letterSpacing = (-0.25).sp,
                 fontWeight = FontWeight.Bold,
                 color = valueColor ?: MaterialTheme.colorScheme.onSurface,
@@ -96,12 +97,16 @@ fun StatCard(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    fontSize = 10.5.sp,
-                    lineHeight = 13.5.sp,
+                    fontSize = 10.sp,
+                    lineHeight = 13.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Clip
                 )
+            }
+            if (extraContent != null) {
+                Spacer(modifier = Modifier.height(5.dp))
+                extraContent()
             }
         }
     }
